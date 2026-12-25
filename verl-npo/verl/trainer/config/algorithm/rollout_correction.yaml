@@ -23,7 +23,7 @@ bypass_mode: false
 # - "ppo_clip": PPO clipped objective (IS handled by ratio, default)
 # - "reinforce": REINFORCE with explicit IS weights (no PPO clipping)
 # - "bpo": complementary-probability weighting and sign mask; IS, RS and SC must be disabled
-# - "npo": response-level squared residual; requires the v1 FSDP sampler top-k logits hook
+# - "npo": Nesterov Policy Optimization; requires the v1 FSDP sampler top-k logits hook
 loss_type: ppo_clip
 
 # Batch normalize IS weights: false = raw weights, true = normalize to mean=1.0

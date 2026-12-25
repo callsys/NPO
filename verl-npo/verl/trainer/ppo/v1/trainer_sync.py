@@ -33,33 +33,8 @@ class PPOTrainerSync(PPOTrainer):
         self.checkpoint_manager.update_weights(self.global_steps)
 
     def on_step_end(self):
-        every = self.config.actor_rollout_ref.rollout.get("sampler_sync_every", 1)
-        if every > 1:
-            # Optimizer steps the sampler was behind the trainer for THIS step's rollout.
-            self._pending_sync_metrics = {"rollout/sampler_steps_behind": (self.global_steps - 1) % every}
         with marked_timer("update_weights", self.timing_raw, color="red"):
             # wake up all replicas to update weights
-            self.checkpoint_manager.update_weights(self.global_steps)
-
-    def _sampler_mismatch(self) -> bool:
-        rollout = self.config.actor_rollout_ref.rollout
-        quant_mode = str(rollout.get("sampler_weight_quant", "none") or "none").strip().lower()
-        return (
-            rollout.get("sampler_sync_every", 1) > 1
-            or rollout.get("sampler_weight_noise_scale", 0.0) > 0
-            or bool(rollout.get("sampler_weight_fp8", False))
-            or quant_mode != "none"
-        )
-
-    def on_validate_begin(self):
-        # Validation measures the policy, not the deliberately mismatched sampler.
-        if self._sampler_mismatch():
-            self.checkpoint_manager.sleep_replicas()
-            self.checkpoint_manager.update_weights(self.global_steps, clean=True)
-
-    def on_validate_end(self):
-        if self._sampler_mismatch():
-            self.checkpoint_manager.sleep_replicas()
             self.checkpoint_manager.update_weights(self.global_steps)
 
     def on_sample_end(self):

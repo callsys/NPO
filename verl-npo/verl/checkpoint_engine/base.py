@@ -610,8 +610,8 @@ class CheckpointEngineManager:
 
         Args:
             global_steps: The global steps of the actor worker group.
-            clean: Send the current trainer weights even when a deliberate sampler mismatch
-                (``rollout.sampler_sync_every`` / ``sampler_weight_noise_scale``) is configured.
+            clean: Send the current trainer weights even when ``rollout.sampler_weight_quant``
+                is configured (used for validation).
         """
         # 0. update weights for sync training with colocated actor and rollout
         if self.backend == "naive":

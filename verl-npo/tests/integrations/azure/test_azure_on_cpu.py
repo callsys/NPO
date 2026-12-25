@@ -626,7 +626,7 @@ def test_hydra_overlay_composes_with_native_configs(tmp_path, base):
     with initialize_config_dir(config_dir=str(tmp_path), version_base=None):
         config = compose(config_name="azure", overrides=["trainer.v1.trainer_mode=colocate_async"])
     assert config.trainer.project_name == os.environ.get("WANDB_PROJECT", profile["wandb"]["project"])
-    assert config.trainer.save_freq == 10
+    assert config.trainer.save_freq == profile["save_freq"]
     assert config.trainer.v1.trainer_mode == "colocate_async"
     assert checkpoint.AzureCheckpointCallback(config).settings == settings
     assert "WANDB_API_KEY" not in config.ray_kwargs.ray_init.runtime_env.env_vars

@@ -81,8 +81,12 @@ All rows, including GRPO, SC and the ablations, can be recomputed from the logs 
 | Variance regularizer over the behavior distribution (top-128 tokens plus one tail bucket) | `verl-npo/verl/trainer/ppo/npo.py` |
 | Nesterov anchor update | `verl-npo/verl/workers/engine_workers.py`, `ActorRolloutRefWorker.update_actor` |
 | Asynchronous trainer | `verl-npo/verl/trainer/ppo/v1/trainer_separate_async.py` |
-| Presets of all methods (`ALGO=npo`, `grpo`, `gspo`, `sc`, `tis-sc`, `bpo-paper`, ...) | `verl-npo/integrations/azure/recipes/qwen3_4b_dapo/train_algo.sh` |
-| General-text perplexity evaluation | `verl-npo/integrations/azure/recipes/qwen3_06b_countdown/ood_nll.py`, `online_nll.py` |
+| Compared methods: BPO loss; GRPO, GSPO and score centering are verl's | `verl-npo/verl/trainer/ppo/core_algos.py`, `compute_policy_loss_bpo`, `compute_policy_loss_vanilla`, `compute_policy_loss_gspo`; `verl-npo/verl/trainer/ppo/score_centering.py` |
+| FP4 quantisation of the rollout weights | `verl-npo/verl/workers/rollout/sampler_quantization.py` |
+| Training command of every method and task (`npo`, `grpo`, `grpo-no-recompute`, `gspo`, `sc`, `tis-sc`, `bpo-paper`) | `verl-npo/integrations/azure/recipes/train.sh` |
+| Tasks: Countdown generator and scorer; ALFWorld, Sokoban and WebShop agent loop | `verl-npo/integrations/azure/recipes/countdown/`, `verl-npo/integrations/azure/recipes/agentic/` |
+| General-text perplexity evaluation | `verl-npo/integrations/azure/recipes/general_nll/` |
+| Job entry: environment, data, Ray cluster, checkpoints and resume | `verl-npo/launcher/` |
 
 The configuration names follow the paper: the loss is `npo`, `β` is `npo_beta` and `α` is `npo_alpha`.
 [`docs/NPO.md`](docs/NPO.md) has the full mapping.
@@ -90,29 +94,28 @@ The configuration names follow the paper: the loss is `npo`, `β` is `npo_beta` 
 ### 4.2 Installation
 
 Python 3.12 and CUDA GPUs are required. The environment used for the experiments is created by
-[`verl-npo/amlt/rl/train/code/install.sh`](verl-npo/amlt/rl/train/code/install.sh) (torch 2.11.0,
+[`verl-npo/launcher/install.sh`](verl-npo/launcher/install.sh) (torch 2.11.0,
 vllm 0.24.0, transformers 5.10.4, ray 2.60.0, flash-attn 2.8.3):
 
 ```bash
 cd verl-npo
-bash amlt/rl/train/code/install.sh     # creates .venv with uv and installs verl in editable mode
+bash launcher/install.sh     # creates .venv with uv and installs verl in editable mode
 source .venv/bin/activate
 ```
 
 ### 4.3 Using NPO in a verl configuration
 
-The method-specific overrides of NPO, i.e. what the preset `ALGO=npo` adds to the shared configuration, are:
+The method-specific overrides of NPO, i.e. what `train.sh npo` adds to the configuration shared by all
+methods, are:
 
 ```
 actor_rollout_ref.actor.policy_loss.loss_mode=npo
 actor_rollout_ref.actor.policy_loss.npo_beta=0.99        # β
 actor_rollout_ref.actor.policy_loss.npo_alpha=0.90     # α
 actor_rollout_ref.actor.policy_loss.npo_ema_update_every=1
-actor_rollout_ref.actor.loss_agg_mode=token-mean
-actor_rollout_ref.rollout.calculate_log_probs=true
+actor_rollout_ref.actor.use_fused_kernels=false
 actor_rollout_ref.rollout.logprobs_mode=processed_logprobs
 actor_rollout_ref.rollout.topk_log_probs=128
-algorithm.norm_adv_by_std_in_grpo=false
 algorithm.rollout_correction.bypass_mode=true
 algorithm.rollout_correction.loss_type=npo
 algorithm.rollout_correction.score_centering=false
@@ -122,8 +125,8 @@ algorithm.rollout_correction.score_centering=false
 ```
 
 This list is not a complete configuration. NPO also needs verl's v1 trainer with the FSDP engine, a
-reference worker for the anchor, and a rollout engine that records the top-K log-probabilities; the recipes
-under `verl-npo/integrations/azure/recipes/` set all of this up. To see the complete training command of any
+reference worker for the anchor, a rollout engine that records the top-K log-probabilities, group-centred
+advantages and `token-mean` aggregation; `verl-npo/integrations/azure/recipes/train.sh` sets all of this up. To see the complete training command of any
 paper run, including model, data, batch sizes and the asynchronous-rollout settings, without starting
 anything:
 
@@ -139,7 +142,7 @@ anything.
 
 ```bash
 experiments/countdown_35b/npo/launch.sh /tmp/npo-countdown
-ls /tmp/npo-countdown        # job.yaml  code/{verl-src.tar.gz, batch-node.sh, cluster.py, train.sh, install.sh, profile.yaml}
+ls /tmp/npo-countdown        # job.yaml  code/{verl-src.tar.gz, batch-node.sh, cluster.py, install.sh, profile.yaml}
 ```
 
 The experiments were run on Azure ML with [`amlt`](https://pypi.org/project/amlt/) on A100-80G nodes
@@ -149,13 +152,13 @@ and image are replaced by placeholders (`YOUR_CLUSTER`, `yourstorageaccount`, `Y
 
 On other infrastructure, the entry point on each node is `bash batch-node.sh`, which installs the
 environment, downloads the model from the Hugging Face Hub, prepares the task data, starts a Ray cluster
-across the nodes and runs `train.sh` on the head node. [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md) describes
+across the nodes and runs `integrations/azure/recipes/train.sh` on the head node. [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md) describes
 this chain step by step so that it can be ported to another scheduler.
 
 Each method has its own job file in every group; to run a method, start from that method's directory
 rather than editing `ALGO` in another method's job file, because some job files carry method-specific
-`EXTRA_OVERRIDES`. The NPO hyperparameters are the environment variables `NPO_BETA` (β, default 0.99)
-and `NPO_ALPHA` (α, default 0.90).
+`EXTRA_OVERRIDES`. The NPO hyperparameters are the environment variables `NPO_BETA` (β) and `NPO_ALPHA` (α)
+of the job file.
 
 ### 4.5 Recomputing the paper tables from the logs
 
@@ -184,8 +187,10 @@ Each `experiments/<group>/<method>/` contains `job.yaml` (all hyperparameters), 
 metric files written during training, for every attempt).
 
 We removed private information about the experimental infrastructure (accounts, clusters, storage, IP
-addresses) from the job files and logs, renamed some variables to the names used in this repository, and removed an unused setting from the
-configuration records. The training and evaluation results in the logs are unchanged.
+addresses) from the job files and logs, renamed some variables to the names used in this repository, and
+removed an unused setting from the configuration records. The training and evaluation results in the logs are
+unchanged. The library was reduced to what the paper's experiments use after they had been run, so the logs
+mention options and script names that no longer exist; [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md) lists them.
 
 ## 6. Acknowledgment
 

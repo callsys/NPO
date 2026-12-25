@@ -23,31 +23,40 @@ records (one line of each configuration dump in the logs, one key of each `run-i
 listed in `blobs.json` are those of the files in this repository. The training and evaluation results are
 unchanged.
 
-The library in this repository contains only the methods of the paper. The configuration dumps in the logs
-still list a few options of the development version that selected among earlier variants of the method
-(`npo_anchor=trainer`, `npo_scope=token_rb`, `npo_anchor_mix=0.0`, and anchor-update options that were
-switched off). The runs used the values shown there, which is the one path this library implements; these
-options no longer exist and `NPO_ANCHOR_MIX` was therefore dropped from the job files.
+The experiments were run with a development version of the library that also contained earlier variants
+of the method and stress-test options. After the runs, the library was reduced to the code path the
+experiments used. The logs therefore mention things that no longer exist:
+
+- options that selected the path now hard-wired: `npo_anchor=trainer`, `npo_scope=token_rb`,
+  `npo_anchor_mix=0.0`, `npo_kl_chunk_size=256`, `async_partial_pause_seconds=-1`;
+- options that were switched off in every run: `sampler_sync_every=1`, `sampler_weight_noise_scale=0.0`,
+  `sampler_weight_fp8=false`, and the alternative anchor updates;
+- a default that every run overrode: `loss_agg_mode=prompt-mean` appears first in the override lists of the
+  logs and is replaced by `token-mean` later in the same list;
+- the script names `train_algo.sh`, `train_async.sh`, `train_agentic_async.sh` (now one file,
+  `integrations/azure/recipes/train.sh`) and the directory `amlt/rl/train/code` (now `launcher/`).
+
+The corresponding environment variables were dropped from the job files. `python3 tools/show_config.py
+experiments/<group>/<method>` prints the configuration this repository starts for a run; apart from the
+options above it is the configuration recorded in the run's logs.
 
 ## From job file to training command
 
 1. `amlt run job.yaml` uploads `code/` and starts `bash batch-node.sh` on every node.
-2. `verl-npo/amlt/rl/train/code/batch-node.sh` unpacks `verl-src.tar.gz`, runs `install.sh` (Python
-   environment), downloads the model (`MODEL_BLOB_DIR=<hf repo>@<revision>`), prepares the task data and
-   the perplexity corpus, then runs `cluster.py`.
-3. `cluster.py` forms the Ray cluster across nodes, handles checkpoints/resume, and runs `train.sh` on the
-   head node.
-4. `train.sh` selects the task recipe by `TASK`:
-   - `countdown-async` and `dapo-aime-async` → `integrations/azure/recipes/qwen3_06b_countdown_async/train_async.sh`
-   - `agentic-async` → `integrations/azure/recipes/qwen3_35b_agentic_async/train_agentic_async.sh`
-5. The recipe calls `integrations/azure/recipes/qwen3_4b_dapo/train_algo.sh`, which turns `ALGO` into
-   Hydra overrides and starts `python -m integrations.azure.launch ... -- <overrides>`, i.e. verl's
-   `main_ppo` with the v1 `separate_async` trainer.
+2. `verl-npo/launcher/batch-node.sh` unpacks `verl-src.tar.gz`, runs `install.sh` (Python environment),
+   downloads the model (`MODEL_BLOB_DIR=<hf repo>@<revision>`), prepares the task data and the perplexity
+   corpus, then runs `cluster.py`.
+3. `verl-npo/launcher/cluster.py` forms the Ray cluster across nodes, handles checkpoints and resume, and
+   runs `integrations/azure/recipes/train.sh $ALGO` on the head node.
+4. `train.sh` turns the environment of the job file into Hydra overrides (the settings shared by all
+   methods, the task selected by `TASK`, and the method selected by its first argument) and starts
+   `python -m integrations.azure.launch ... -- <overrides>`, i.e. verl's `main_ppo` with the v1
+   `separate_async` trainer.
 
-`python3 tools/show_config.py experiments/<group>/<method>` runs step 4–5 in dry-run mode and prints the
-full list of overrides without starting anything.
+`python3 tools/show_config.py experiments/<group>/<method>` runs step 4 in dry-run mode and prints the full
+list of overrides without starting anything.
 
-To run outside Azure ML, steps 1–3 have to be replaced by your own cluster setup; steps 4–5 only need the
+To run outside Azure ML, steps 1–3 have to be replaced by your own cluster setup; step 4 only needs the
 environment variables of the job file, `MODEL_PATH`, `DATA_DIR`, and a Ray cluster.
 
 ## Settings shared by the 35B groups

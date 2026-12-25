@@ -11,7 +11,7 @@ from typing import Any
 
 import pandas as pd
 
-from integrations.azure.recipes.qwen3_35b_agentic_async.envs import (
+from integrations.azure.recipes.agentic.envs import (
     download_webshop_data,
     get_shared_webshop_catalog,
     list_alfworld_gamefiles,

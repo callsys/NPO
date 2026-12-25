@@ -234,7 +234,6 @@ class ActorConfig(BaseConfig):
                 )
 
         valid_loss_agg_modes = [
-            "prompt-mean",
             "token-mean",
             "token-sum",
             "seq-mean-token-sum",

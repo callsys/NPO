@@ -1146,7 +1146,6 @@ def agg_loss(
     batch_num_tokens: Optional[int] = None,
     global_batch_size: Optional[int] = None,
     loss_scale_factor: Optional[int] = None,
-    prompt_mean_weights: Optional[torch.Tensor] = None,
 ):
     """
     Aggregate the loss across global batch to ensure the loss is invariant to fsdp/megatron parallelism.
@@ -1164,17 +1163,11 @@ def agg_loss(
         global_batch_size: global batch size
         loss_scale_factor: scale factor for "seq-mean-token-sum-norm" mode. If None, uses loss_mask.shape[-1].
             Set this to a constant value to ensure consistent normalization throughout training.
-        prompt_mean_weights: per-row 1 / (minibatch prompt count * prompt's valid token count),
-            computed before DP dispatch and microbatch splitting; required for "prompt-mean".
 
     Returns:
         loss: `a scalar torch.Tensor`
             aggregated loss
     """
-    if loss_agg_mode == "prompt-mean":
-        from verl.trainer.ppo.prompt_mean import prompt_mean_loss
-
-        return prompt_mean_loss(loss_mat, loss_mask, prompt_mean_weights, dp_size)
     if loss_agg_mode == "token-mean":
         if batch_num_tokens is None:
             if dp_size > 1:
@@ -2005,9 +1998,7 @@ def compute_policy_loss_geo_mean(
         )
         pg_losses = pg_losses * seq_is_weights
 
-    # Normalize across the full optimizer minibatch, including across DP ranks and microbatches.
-    valid_rows = response_mask.any(dim=-1, keepdim=True)
-    pg_loss = agg_loss(pg_losses[:, None], valid_rows, "seq-mean-token-sum", **config.global_batch_info)
+    pg_loss = torch.mean(pg_losses)
 
     # higher: ratio is too large that need clamp to clip_high (when adv > 0)
     clipped = torch.ne(negative_approx_kl, negative_approx_kl_clamp)
@@ -2159,7 +2150,8 @@ def compute_policy_loss_npo(
     npo_ref_kl: torch.Tensor | None = None,
     npo_rb_var: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, dict[str, Any]]:
-    """NPO loss: sum over tokens of -A * h + Var_mu(h) / 2, divided by the token count.
+    """NPO loss: sum over tokens of -A * h + Var_mu(h) / 2, divided by the number of valid tokens
+    (token-mean, used in the paper) or by the number of responses (seq-mean-token-sum).
 
     h is the sampler-centred log-ratio of the policy to the anchor on the sampled
     token: log(pi/anchor) + KL(mu||pi) - KL(mu||anchor), evaluated on the sampler's

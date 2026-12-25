@@ -1,7 +1,6 @@
 """CPU unit tests for the asynchronous setting:
 1. OnlineNLLEvaluator produces exact zero deltas on baseline, tracks sharpening (tau* > 1)
    and genuine degradation accurately on a tiny causal LM.
-2. Trainer/anchor colocation and the rollout weight mismatch wiring.
 """
 
 from __future__ import annotations
@@ -13,7 +12,7 @@ import pytest
 import torch
 import torch.nn as nn
 
-from integrations.azure.recipes.qwen3_06b_countdown.online_nll import OnlineNLLEvaluator
+from integrations.azure.recipes.general_nll.online_nll import OnlineNLLEvaluator
 from verl.workers.config.actor import PolicyLossConfig
 
 
@@ -23,7 +22,7 @@ class _TinyLM(nn.Module):
         self.emb = nn.Embedding(vocab, hidden)
         self.head = nn.Linear(hidden, vocab)
 
-    def forward(self, input_ids: torch.Tensor, use_cache: bool = False):
+    def forward(self, input_ids: torch.Tensor, attention_mask=None, use_cache: bool = False):
         return SimpleNamespace(logits=self.head(self.emb(input_ids)))
 
 
@@ -68,22 +67,48 @@ def test_online_nll_evaluator_baseline_and_sharpening():
     assert abs(m1["val/ood_delta_cal_nll"]) < 1e-3
 
 
-def test_role_actor_ref_colocation_and_nccl_mismatch_wiring():
+def test_actor_and_anchor_share_one_worker_role():
     from verl.trainer.ppo.utils import Role
-    from verl.workers.rollout.sampler_mismatch import SamplerMismatch
 
     assert str(Role.ActorRef) == "actor_ref"
-    # Verify SamplerMismatch applies fixed relative Gaussian noise on live stream
-    # and clean=True yields exact unperturbed tensors (used on validation begin).
-    torch.manual_seed(0)
-    w0 = torch.randn(8, 8)
-    mm = SamplerMismatch(sync_every=1, noise_scale=0.05, noise_seed=7)
-    noisy_1 = dict(mm.weights([("w", w0.clone())], 1, "cpu", clean=False))["w"]
-    clean_1 = dict(mm.weights([("w", w0.clone())], 1, "cpu", clean=True))["w"]
-    assert torch.allclose(clean_1, w0)
-    assert not torch.allclose(noisy_1, w0)
-    # Fixed noise: same delta on step 2 when weights move by dw
-    dw = torch.full_like(w0, 0.25)
-    noisy_2 = dict(mm.weights([("w", (w0 + dw).clone())], 2, "cpu", clean=False))["w"]
-    assert torch.allclose(noisy_2 - (w0 + dw), noisy_1 - w0, atol=1e-6)
 
+
+def test_rollout_weights_are_quantised_to_fp4_and_validation_gets_the_trainer_weights():
+    from verl.workers.config import RolloutConfig
+    from verl.workers.rollout.sampler_quantization import SamplerQuantization, quantize_fp4
+
+    torch.manual_seed(0)
+    weights = {
+        "layers.0.q_proj.weight": torch.randn(6, 300),
+        "embed_tokens.weight": torch.randn(9, 16),
+        "layers.0.norm.weight": torch.randn(16),
+        "step": torch.tensor([3]),
+    }
+    quantization = SamplerQuantization("fp4", 128)
+    sent = dict(quantization.weights(weights.items(), 1))
+    # Embeddings, normalisation and integer tensors are passed through untouched.
+    for name in ("embed_tokens.weight", "layers.0.norm.weight", "step"):
+        assert sent[name] is weights[name]
+    w, q = weights["layers.0.q_proj.weight"], sent["layers.0.q_proj.weight"]
+    assert q.shape == w.shape and q.dtype == w.dtype and not torch.equal(q, w)
+    levels = torch.tensor([0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0])
+    for start in range(0, 300, 128):  # groups of 128 along the last dimension; the last group has 44 weights
+        group, original = q[:, start : start + 128], w[:, start : start + 128]
+        scale = original.abs().amax(-1, keepdim=True) / 6
+        codes = (group / scale).abs()
+        nearest = levels[(codes[..., None] - levels).abs().argmin(-1)]
+        torch.testing.assert_close(codes, nearest, atol=1e-5, rtol=0)
+        # Each weight is rounded to the nearest representable level of its group.
+        expected = levels[((original / scale).abs()[..., None] - levels).abs().argmin(-1)] * original.sign() * scale
+        torch.testing.assert_close(group, expected, atol=1e-6, rtol=1e-5)
+    torch.testing.assert_close(q, quantize_fp4("layers.0.q_proj.weight", w, 128))
+    # The trainer's tensors are never modified, and validation receives them unchanged.
+    clean = dict(quantization.weights(weights.items(), 1, clean=True))
+    assert all(clean[name] is weights[name] for name in weights)
+    assert dict(quantization.weights(weights.items(), None))["layers.0.q_proj.weight"] is w  # repeats the last kind
+    off = SamplerQuantization()
+    assert not off.enabled and dict(off.weights(weights.items(), 1))["layers.0.q_proj.weight"] is w
+    with pytest.raises(ValueError):
+        SamplerQuantization("int4")
+    with pytest.raises(ValueError):
+        RolloutConfig(name="hf", sampler_weight_quant="fp4")

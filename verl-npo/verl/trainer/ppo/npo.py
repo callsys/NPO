@@ -161,7 +161,9 @@ def npo_topk_tail_kl(
     log_mu = log_mu - normalizer.unsqueeze(-1)
     mu_tail = torch.where(complete | (log_mass > 0), 0.0, -torch.expm1(log_mass))
 
-    compute_rb = anchor_head_log_probs is not None and anchor_tail_log_prob is not None
+    if (anchor_head_log_probs is None) != (anchor_tail_log_prob is None):
+        raise ValueError("NPO needs both the anchor head and the anchor tail log-probabilities.")
+    compute_rb = anchor_head_log_probs is not None
     if compute_rb and (anchor_head_log_probs.shape != (n, k) or anchor_tail_log_prob.shape != (n,)):
         raise ValueError("NPO anchor head/tail shapes do not match sampler partition.")
 
@@ -265,8 +267,8 @@ def npo_logits_processor(student_logits: torch.Tensor, data: TensorDict, config:
         anchor_tail_log_prob=anchor_tail.squeeze(0) if anchor_tail is not None else None,
     )
     if capture:
-        # Sufficient statistics of the anchor for this rollout. Retain FP64; sampled
-        # probabilities must share exactly the training hook's normalizer.
+        # Sufficient statistics of the anchor for this rollout. The sampled log-probability and
+        # the KL stay in FP64 and share the training hook's normalizer; head and tail are FP32.
         return {
             "npo_ref_log_probs": outputs["npo_log_probs"].detach().unsqueeze(0),
             "npo_ref_kl": outputs["npo_kl"].detach().unsqueeze(0),

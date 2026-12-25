@@ -848,7 +848,7 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
         """Evaluate general-corpus NLL / calibrated NLL / tau* / entropy directly on the live actor."""
         assert "actor" in self.role, "eval_online_ood_nll requires actor role"
         if not hasattr(self, "_online_nll_evaluator") or self._online_nll_evaluator is None:
-            from integrations.azure.recipes.qwen3_06b_countdown.online_nll import OnlineNLLEvaluator
+            from integrations.azure.recipes.general_nll.online_nll import OnlineNLLEvaluator
 
             proc = self.actor.engine.model_config.get_processor()
             tokenizer = getattr(proc, "tokenizer", proc)
@@ -924,25 +924,18 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
         # Resolve mode: "auto" falls back to config, explicit values take precedence
         effective_mode = mode if mode != "auto" else self.config.rollout.checkpoint_engine.backend
 
-        # Deliberate sampler mismatch (stress tests): a stale and/or noisy copy for the sampler.
-        # ``clean=True`` sends the current trainer weights untouched, e.g. for validation.
-        mismatch = getattr(self, "_sampler_mismatch", None)
-        if mismatch is None:
-            from verl.workers.rollout.sampler_mismatch import SamplerMismatch
+        # The rollout servers receive a quantised copy of the weights (rollout.sampler_weight_quant).
+        # ``clean=True`` sends the trainer weights untouched, for validation.
+        quantization = getattr(self, "_sampler_quantization", None)
+        if quantization is None:
+            from verl.workers.rollout.sampler_quantization import SamplerQuantization
 
-            mismatch = self._sampler_mismatch = SamplerMismatch(
-                getattr(self.config.rollout, "sampler_sync_every", 1),
-                getattr(self.config.rollout, "sampler_weight_noise_scale", 0.0),
-                getattr(self.config.rollout, "sampler_weight_noise_seed", 0),
-                bool(getattr(self.config.rollout, "sampler_weight_fp8", False)),
+            quantization = self._sampler_quantization = SamplerQuantization(
                 str(getattr(self.config.rollout, "sampler_weight_quant", "none") or "none"),
                 int(getattr(self.config.rollout, "sampler_weight_quant_group_size", 128) or 128),
             )
-        if mismatch.enabled and effective_mode == "delta_sharded":
-            raise ValueError(
-                "rollout.sampler_sync_every / sampler_weight_noise_scale / sampler_weight_fp8 / "
-                "sampler_weight_quant do not support delta_sharded."
-            )
+        if quantization.enabled and effective_mode == "delta_sharded":
+            raise ValueError("rollout.sampler_weight_quant does not support delta_sharded.")
 
         # 0. send_weights only for async training with disaggregated trainer and rollout
         if effective_mode != "naive":
@@ -952,12 +945,11 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
                 metrics = await self.checkpoint_engine.send_weights(self.actor.engine, global_steps=global_steps)
             else:
                 per_tensor_param, _ = self.actor.engine.get_per_tensor_param()
-                # In NCCL checkpoint engine, only rank 0 transmits payload; relay/non-sender ranks only
-                # drain the FSDP2 all-gather generator (or read shape/dtype metadata), so applying
-                # SamplerMismatch on every rank would waste 8x CPU RAM and CPU RNG compute per node.
-                needs_mismatch_payload = effective_mode != "nccl" or getattr(self.checkpoint_engine, "rank", 0) == 0
-                if mismatch.enabled and needs_mismatch_payload:
-                    per_tensor_param = mismatch.weights(per_tensor_param, global_steps, get_device_id(), clean=clean)
+                # In the NCCL checkpoint engine only rank 0 transmits the payload; the other ranks only
+                # drain the FSDP2 all-gather generator, so they do not need the quantised copy.
+                is_sender = effective_mode != "nccl" or getattr(self.checkpoint_engine, "rank", 0) == 0
+                if quantization.enabled and is_sender:
+                    per_tensor_param = quantization.weights(per_tensor_param, global_steps, clean=clean)
                 metrics = await self.checkpoint_engine.send_weights(per_tensor_param, global_steps=global_steps)
             if self.actor.engine.is_param_offload_enabled:
                 self.actor.engine.to("cpu", model=True, optimizer=False, grad=False)
@@ -999,10 +991,10 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
                 per_tensor_param_base, peft_config=_base_peft_config, base_sync_done=False, global_steps=global_steps
             )
 
-        if mismatch.enabled:
+        if quantization.enabled:
             if peft_config is not None:
-                raise ValueError("The sampler mismatch stress test does not support LoRA adapter sync.")
-            per_tensor_param = mismatch.weights(per_tensor_param, global_steps, get_device_id(), clean=clean)
+                raise ValueError("rollout.sampler_weight_quant does not support LoRA adapter sync.")
+            per_tensor_param = quantization.weights(per_tensor_param, global_steps, clean=clean)
         await self.rollout.update_weights(
             per_tensor_param, peft_config=peft_config, base_sync_done=True, global_steps=global_steps
         )

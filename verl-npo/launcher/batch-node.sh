@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# Entry command of a job; the platform runs it once on every node.
+# Installs the environment, fetches the model and the data of the task, then starts cluster.py.
+set -euo pipefail
+export BATCH_CODE
+BATCH_CODE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+export PYTHONUNBUFFERED=1 GPU_IDLE_FALLBACK=0 VERL_USE_UV=0 VERL_USE_EXTERNAL_PLUGINS=none
+export UV_PYTHON_INSTALL_DIR=/scratch/verl-rl/python UV_CACHE_DIR=/scratch/verl-rl/uv-cache UV_NO_CONFIG=1 UV_HTTP_TIMEOUT=120
+repo=/scratch/verl-rl/src
+mkdir -p "$repo"
+cd "$repo"
+export PATH="$repo/tools:$repo/.venv/bin:$PATH" PYTHONPATH="$repo${PYTHONPATH:+:$PYTHONPATH}"
+unset CUDA_DEVICE_MAX_CONNECTIONS
+# AzCopy's MSI login fails with "multiple user assigned identities" unless one is named.
+# Use the identity selected in job.yaml; Ray workers and the Blob uploader inherit it.
+export AZCOPY_MSI_CLIENT_ID=${AZCOPY_MSI_CLIENT_ID:-${AZURE_CLIENT_ID:?select an identity with _AZUREML_SINGULARITY_JOB_UAI in job.yaml}}
+export MODEL_PATH=/scratch/verl-rl/model DATA_DIR=/scratch/verl-rl/data AZURE_PROFILE="$BATCH_CODE/profile.yaml"
+# Reject accidental use of the wrong allocation before building the environment.
+nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits |
+  awk -F, -v n="$NGPUS_PER_NODE" '/A100/ && $2+0 >= 78000 {ok++} END {exit !(NR == n && ok == n)}'
+tar -xzf "$BATCH_CODE/verl-src.tar.gz" -C "$repo"
+bash "$BATCH_CODE/install.sh"
+python -c 'import torch, vllm, ray, flash_attn, verl.trainer.main_ppo; assert torch.cuda.is_available()'
+mkdir -p "$MODEL_PATH" "$DATA_DIR"
+
+# MODEL_BLOB_DIR is "<hub repo>@<revision>": the weights come from the Hugging Face Hub at a pinned
+# revision. Downloads are staggered and retried, since every node of the job starts at the same time.
+python - "$MODEL_BLOB_DIR" "$MODEL_PATH" <<'PY'
+import random, sys, time
+from huggingface_hub import snapshot_download
+repo, revision = sys.argv[1].split("@")
+time.sleep(random.uniform(0.0, 5.0))
+for attempt in range(1, 7):
+    try:
+        snapshot_download(repo, revision=revision, local_dir=sys.argv[2], max_workers=4)
+        break
+    except Exception as exc:
+        if attempt == 6:
+            raise
+        wait = min(30.0, (2 ** attempt) + random.uniform(0.0, 3.0))
+        print(f"snapshot_download attempt {attempt} failed ({exc!r}); retrying in {wait:.1f}s", flush=True)
+        time.sleep(wait)
+PY
+
+# DATA_BLOB_DIR is "generated:seed=<n>" for the tasks whose problems come from a seeded generator.
+case "$TASK" in
+  countdown-async)
+    python integrations/azure/recipes/countdown/countdown.py \
+      --output-dir "$DATA_DIR" --seed "${DATA_BLOB_DIR#generated:seed=}" \
+      --dataset-size "$COUNTDOWN_DATASET_SIZE" \
+      --eval-size "$COUNTDOWN_EVAL_SIZE" \
+      --num-operands "$COUNTDOWN_NUM_OPERANDS" \
+      --max-number "$COUNTDOWN_MAX_NUMBER" \
+      --max-target "$COUNTDOWN_MAX_TARGET"
+    ;;
+  dapo-aime-async)
+    # The training and evaluation problems and the scorer are packaged with the job.
+    cp "$BATCH_CODE"/data/{train,eval}.parquet "$DATA_DIR/"
+    cp "$BATCH_CODE/math_reward.py" "$repo/math_reward.py"
+    export MATH_REWARD_FILE="$repo/math_reward.py"
+    ;;
+  agentic-async)
+    export ALFWORLD_DATA=/scratch/verl-rl/alfworld_data WEBSHOP_DATA_DIR=/scratch/verl-rl/webshop_data
+    mkdir -p "$ALFWORLD_DATA" "$WEBSHOP_DATA_DIR"
+    if [[ ! -d "$ALFWORLD_DATA/json_2.1.1/train" || ! -f "$ALFWORLD_DATA/logic/alfred.pddl" ]]; then
+      for attempt in 1 2 3 4; do
+        if timeout 240 env ALFWORLD_DATA="$ALFWORLD_DATA" alfworld-download -f; then
+          break
+        fi
+        [[ "$attempt" -lt 4 ]] || { echo "alfworld-download failed after 4 attempts" >&2; exit 1; }
+        sleep $((attempt * 5))
+      done
+    fi
+    # Downloads the WebShop files and builds the train/eval problems of the three environments.
+    python -m integrations.azure.recipes.agentic.prepare_data \
+      --output-dir "$DATA_DIR" \
+      --envs "$AGENTIC_ENVS" \
+      --train-size "$AGENTIC_TRAIN_SIZE" \
+      --eval-per-env "$AGENTIC_EVAL_PER_ENV" \
+      ${AGENTIC_EVAL_ALFWORLD:+--eval-alfworld "$AGENTIC_EVAL_ALFWORLD"} \
+      ${AGENTIC_EVAL_SOKOBAN:+--eval-sokoban "$AGENTIC_EVAL_SOKOBAN"} \
+      ${AGENTIC_EVAL_WEBSHOP:+--eval-webshop "$AGENTIC_EVAL_WEBSHOP"} \
+      --seed "${DATA_BLOB_DIR#generated:seed=}" \
+      --alfworld-data-dir "$ALFWORLD_DATA" \
+      --webshop-data-dir "$WEBSHOP_DATA_DIR" \
+      --webshop-subset "$AGENTIC_WEBSHOP_SUBSET" \
+      --alfworld-max-steps "$AGENTIC_ALFWORLD_MAX_STEPS" \
+      --sokoban-max-steps "$AGENTIC_SOKOBAN_MAX_STEPS" \
+      --webshop-max-steps "$AGENTIC_WEBSHOP_MAX_STEPS" \
+      --sokoban-dim "$AGENTIC_SOKOBAN_DIM" \
+      --sokoban-boxes "$AGENTIC_SOKOBAN_BOXES"
+    ;;
+  *) echo "TASK must be countdown-async, dapo-aime-async or agentic-async" >&2; exit 2 ;;
+esac
+test -s "$DATA_DIR/train.parquet" && test -s "$DATA_DIR/eval.parquet"
+
+# The general-text corpus of the perplexity evaluation.
+python - <<'PY'
+import random, time
+from integrations.azure.recipes.general_nll import corpus
+time.sleep(random.uniform(0.0, 5.0))
+for attempt in range(1, 7):
+    try:
+        corpus.prefetch_corpus_files()
+        break
+    except Exception as exc:
+        if attempt == 6:
+            raise
+        wait = min(30.0, (2 ** attempt) + random.uniform(0.0, 3.0))
+        print(f"prefetch_corpus_files attempt {attempt} failed ({exc!r}); retrying in {wait:.1f}s", flush=True)
+        time.sleep(wait)
+PY
+test -s "$MODEL_PATH/config.json"
+exec python -u "$BATCH_CODE/cluster.py"

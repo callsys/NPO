@@ -249,21 +249,13 @@ calculate_log_probs: True
 # 0 disables; the paper uses 128 (32 also matches). vLLM only for now, single-turn agent loop only.
 topk_log_probs: 0
 
-# Stress test: the sampler receives new weights only when the completed step count is a multiple of this (1: every step).
-sampler_sync_every: 1
-
-# Stress test: fixed relative Gaussian noise on the sampler's copy of the weights (0: off), and its seed.
-sampler_weight_noise_scale: 0.0
-sampler_weight_noise_seed: 0
-
-# Stress test: simulate rollout weight quantization mismatch on >=2D linear/expert weights (none | fp8 | fp4 | int4).
-sampler_weight_fp8: false
+# Quantisation of the weights held by the rollout servers (none | fp4); validation uses the trainer's weights.
 sampler_weight_quant: none
 sampler_weight_quant_group_size: 128
 
-# Stress test: artificially split training rollouts into chunks with an inter-chunk pause (0: off; bypassed in val).
+# Asynchronous training: generate each training response in chunks of this many tokens, every further
+# chunk under the weights of the next cycle (0: off).
 async_partial_chunk_tokens: 0
-async_partial_pause_seconds: 0.0
 
 # [Experimental] agent loop based rollout configs
 agent:

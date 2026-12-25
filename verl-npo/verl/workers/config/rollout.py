@@ -263,25 +263,15 @@ class RolloutConfig(BaseConfig):
 
     # Sampler top-k log-probs per generated token and support-recording budget for score centering; 0 disables.
     topk_log_probs: int = 0
-    # Deliberate sampler mismatch for stress tests (sync trainer + vLLM only), see
-    # verl/workers/rollout/sampler_mismatch.py. Defaults leave the sampler exact.
-    # The sampler receives new weights only when the completed step count is a multiple of this.
-    sampler_sync_every: int = 1
-    # Fixed relative Gaussian weight noise added to the sampler's copy: scale * eps * w0.
-    sampler_weight_noise_scale: float = 0.0
-    sampler_weight_noise_seed: int = 0
-    # Simulate rollout weight quantization mismatch (bypassed during clean=True validation).
-    # Legacy boolean `sampler_weight_fp8` maps to `sampler_weight_quant='fp8'` when quant=='none'.
-    # `sampler_weight_quant`: 'none' | 'fp8' | 'fp4' (W4A16 E2M1 per-group) | 'int4' (W4A16 INT4 per-group).
-    sampler_weight_fp8: bool = False
+    # Quantisation of the weights held by the rollout servers: 'none' or 'fp4' (W4A16 E2M1 with one
+    # scale per group), see verl/workers/rollout/sampler_quantization.py. Validation always uses the
+    # trainer's weights.
     sampler_weight_quant: str = "none"
     sampler_weight_quant_group_size: int = 128
-    # Optional artificial partial-rollout stress knobs (0 disables; bypassed during validation).
+    # Asynchronous training only; 0 disables. A training response is generated in chunks of this many
+    # tokens, and each further chunk waits until the rollout server holds the weights of the next
+    # cycle, so that one response is sampled from several successive policies. Not used in validation.
     async_partial_chunk_tokens: int = 0
-    # >= 0: wall-clock seconds to pause between chunks; < 0 (e.g. -1.0): deterministic version-gated
-    # chunking that waits for server global_steps >= min(batch_idx, prompt_step + chunk_idx),
-    # eliminating wall-clock speed bias across algorithms while guaranteeing deadlock freedom.
-    async_partial_pause_seconds: float = 0.0
 
     agent: AgentLoopConfig = field(default_factory=AgentLoopConfig)
 
@@ -404,25 +394,13 @@ class RolloutConfig(BaseConfig):
                 f"rollout.disaggregation.enabled=True requires rollout.name in ('sglang', 'vllm'); got {self.name!r}."
             )
 
-        if self.sampler_sync_every < 1 or self.sampler_weight_noise_scale < 0:
-            raise ValueError("rollout.sampler_sync_every must be >= 1 and sampler_weight_noise_scale >= 0.")
         quant_mode = (self.sampler_weight_quant or "none").strip().lower()
-        if quant_mode not in ("none", "fp8", "fp4", "int4"):
-            raise ValueError(
-                f"rollout.sampler_weight_quant must be one of none|fp8|fp4|int4; got {self.sampler_weight_quant!r}."
-            )
+        if quant_mode not in ("none", "fp4"):
+            raise ValueError(f"rollout.sampler_weight_quant must be none or fp4; got {self.sampler_weight_quant!r}.")
         if int(self.sampler_weight_quant_group_size) < 1:
             raise ValueError("rollout.sampler_weight_quant_group_size must be >= 1.")
-        if (
-            self.sampler_sync_every > 1
-            or self.sampler_weight_noise_scale > 0
-            or self.sampler_weight_fp8
-            or quant_mode != "none"
-        ) and self.name != "vllm":
-            raise ValueError(
-                "rollout.sampler_sync_every / sampler_weight_noise_scale / sampler_weight_fp8 / "
-                "sampler_weight_quant need the vLLM rollout."
-            )
+        if quant_mode != "none" and self.name != "vllm":
+            raise ValueError("rollout.sampler_weight_quant needs the vLLM rollout.")
 
         if self.topk_log_probs:
             if self.name != "vllm":

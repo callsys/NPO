@@ -2,7 +2,7 @@
 # Adapted for multi-environment (ALFWorld, Sokoban, WebShop) async agentic RL.
 """Multi-turn async AgentLoop for GiGPO environments (ALFWorld, Sokoban, WebShop).
 
-Supports ALL verl-sc RL algorithms seamlessly in `separate_async` mode:
+Works with every method of the paper in `separate_async` mode:
 - GRPO, GSPO, BPO-paper, SC, TIS+SC and NPO.
 - Aligns per-token `response_mask` (1 for assistant tokens, 0 for env/boundary tokens),
   `response_logprobs`, AND sampler top-k heads (`response_topk_ids`, `response_topk_log_probs`,
@@ -29,14 +29,14 @@ from verl.utils.profiler import simple_timer
 from verl.utils.rollout_trace import rollout_trace_op
 from verl.workers.rollout.replica import TokenOutput
 
-from integrations.azure.recipes.qwen3_35b_agentic_async.envs import (
+from integrations.azure.recipes.agentic.envs import (
     ALFWorldTextEnv,
     SokobanTextEnv,
     WebShopTextEnv,
     get_shared_webshop_catalog,
     list_alfworld_gamefiles,
 )
-from integrations.azure.recipes.qwen3_35b_agentic_async.prompts import (
+from integrations.azure.recipes.agentic.prompts import (
     ALFWORLD_SYSTEM_PROMPT,
     SOKOBAN_SYSTEM_PROMPT,
     WEBSHOP_SYSTEM_PROMPT,

@@ -8,7 +8,7 @@ Writes:
     job.yaml                 the job file of the run (hyperparameters are in its `environment.env` block);
                              values listed as `unified_env` in the run's run.json are added to that block
     code/verl-src.tar.gz     the library, verl-npo/
-    code/batch-node.sh ...   the node entry files from verl-npo/amlt/rl/train/code
+    code/batch-node.sh ...   the node entry files from verl-npo/launcher, and the storage profile
     code/data/, code/math_reward.py   packaged training data and scorer (AIME runs only)
 
 Nothing is submitted and nothing in the repository is modified. The job file and `code/profile.yaml` contain
@@ -27,8 +27,8 @@ import tarfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIBRARY = os.path.join(ROOT, "verl-npo")
-LAUNCHER = "amlt/rl/train/code"
-LAUNCHER_FILES = ("batch-node.sh", "train.sh", "cluster.py", "install.sh", "profile.yaml")
+LAUNCHER_FILES = ("launcher/batch-node.sh", "launcher/cluster.py", "launcher/install.sh",
+                  "integrations/azure/profile.yaml")
 # Source files that must be executable inside the package.
 EXECUTABLE = set(json.load(open(os.path.join(ROOT, "tools", "executable_files.json"))))
 
@@ -125,11 +125,11 @@ def main():
     os.makedirs(code)
     with open(os.path.join(args.output, "job.yaml"), "w", encoding="utf8", newline="\n") as handle:
         handle.write(job_yaml(run, info.get("unified_env") or {}))
-    for name in LAUNCHER_FILES:
-        data, mode = files[LAUNCHER + "/" + name]
-        with open(os.path.join(code, name), "wb") as handle:
+    for path in LAUNCHER_FILES:
+        data, mode = files[path]
+        with open(os.path.join(code, os.path.basename(path)), "wb") as handle:
             handle.write(data)
-        os.chmod(os.path.join(code, name), mode)
+        os.chmod(os.path.join(code, os.path.basename(path)), mode)
     tree = hashlib.sha256(json.dumps([sorted((p, hashlib.sha256(d).hexdigest(), m) for p, (d, m) in files.items()),
                                       sorted(links.items())]).encode())
     with open(os.path.join(code, "SOURCE_REVISION"), "w") as handle:

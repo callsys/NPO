@@ -331,11 +331,11 @@ class FullyAsyncLLMServerClient(LLMServerClient):
         chunk_idx = 0
         chunk0_ver: Optional[int] = None
         while True:
-            # 1. generate tokens (optional artificial chunking to induce cross-version partial rollouts)
+            # 1. generate tokens (rollout.async_partial_chunk_tokens: a training response is generated
+            # in chunks, each further chunk under a later version of the weights)
             call_params = sampling_params
             rollout_cfg = getattr(getattr(self.config, "actor_rollout_ref", None), "rollout", None)
             chunk_tokens = int(getattr(rollout_cfg, "async_partial_chunk_tokens", 0) or 0)
-            chunk_pause_s = float(getattr(rollout_cfg, "async_partial_pause_seconds", 0.0) or 0.0)
             remaining = sampling_params.get(limit_key) if limit_key else None
             artificial_chunk = False
             if (
@@ -431,31 +431,25 @@ class FullyAsyncLLMServerClient(LLMServerClient):
                 if chunk0_ver is None and global_steps is not None:
                     chunk0_ver = int(global_steps)
                 chunk_idx += 1
-                if chunk_pause_s < 0.0:
-                    # Deterministic, algorithm-speed-invariant version-gated partial rollout:
-                    # batch m = submit_seq // train_batch_size is consumed during server version v = m.
-                    # Capping target_ver at max(0, batch_m - 1) lets batch m finish during v = m - 1
-                    # (preserving full async overlap with 0 trainer stall) while deterministically
-                    # spanning min(num_chunks, warmup_batches) distinct weight versions across all algos.
-                    data_cfg = getattr(self.config, "data", None)
-                    train_bsz = int(getattr(data_cfg, "train_batch_size", 0) or 0)
-                    if submit_seq is not None and train_bsz > 0:
-                        batch_m = int(submit_seq) // train_bsz
-                        base_ver = chunk0_ver if chunk0_ver is not None else int(global_steps or 0)
-                        # Guard against cumulative drop-refill drift pushing batch_m far ahead of base_ver:
-                        # never require more than (warmup_batches - 1) advances beyond base_ver.
-                        sep_cfg = getattr(getattr(getattr(self.config, "trainer", None), "v1", None), "separate_async", None)
-                        warmup_b = int(getattr(sep_cfg, "num_warmup_batches", 0) or 0)
-                        max_ver_cap = max(0, batch_m - 1)
-                        if warmup_b > 0:
-                            max_ver_cap = min(max_ver_cap, base_ver + max(0, warmup_b - 1))
-                        target_ver = min(max_ver_cap, base_ver + chunk_idx)
-                        cur_ver = int(global_steps) if global_steps is not None else 0
-                        while cur_ver < target_ver:
-                            await asyncio.sleep(0.25)
-                            cur_ver = await self._get_cached_global_steps()
-                elif chunk_pause_s > 0.0:
-                    await asyncio.sleep(chunk_pause_s)
+                # The prompts of batch m = submit_seq // train_batch_size are consumed in cycle m. Chunk c
+                # waits until the server holds the weights of version base + c, capped at m - 1 so that the
+                # batch is complete when the trainer needs it, and at base + warmup_batches - 1. The wait
+                # depends on versions only, never on wall-clock time, so it is the same for every method.
+                data_cfg = getattr(self.config, "data", None)
+                train_bsz = int(getattr(data_cfg, "train_batch_size", 0) or 0)
+                if submit_seq is not None and train_bsz > 0:
+                    batch_m = int(submit_seq) // train_bsz
+                    base_ver = chunk0_ver if chunk0_ver is not None else int(global_steps or 0)
+                    sep_cfg = getattr(getattr(getattr(self.config, "trainer", None), "v1", None), "separate_async", None)
+                    warmup_b = int(getattr(sep_cfg, "num_warmup_batches", 0) or 0)
+                    max_ver_cap = max(0, batch_m - 1)
+                    if warmup_b > 0:
+                        max_ver_cap = min(max_ver_cap, base_ver + max(0, warmup_b - 1))
+                    target_ver = min(max_ver_cap, base_ver + chunk_idx)
+                    cur_ver = int(global_steps) if global_steps is not None else 0
+                    while cur_ver < target_ver:
+                        await asyncio.sleep(0.25)
+                        cur_ver = await self._get_cached_global_steps()
                 continue
             if output.stop_reason not in ("aborted", "abort") or not should_retry:
                 break

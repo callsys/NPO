@@ -267,7 +267,7 @@ def test_sampler_zero_probability_categories_and_empty_input():
     assert empty["npo_kl"].numel() == 0
 
 
-@pytest.mark.parametrize("bad", ["duplicates", "mass", "coverage", "nan", "id", "anchor_shape"])
+@pytest.mark.parametrize("bad", ["duplicates", "mass", "coverage", "nan", "id", "anchor_shape", "half_anchor"])
 def test_malformed_sampler_heads_fail(bad):
     ids = torch.tensor([[0, 1]])
     log_mu = torch.tensor([[0.6, 0.3]]).log()
@@ -285,6 +285,8 @@ def test_malformed_sampler_heads_fail(bad):
         ids[0, 0] = 4
     if bad == "anchor_shape":
         kwargs = dict(anchor_head_log_probs=torch.zeros(1, 3), anchor_tail_log_prob=torch.zeros(1))
+    if bad == "half_anchor":
+        kwargs = dict(anchor_head_log_probs=torch.zeros(1, 2))
     with pytest.raises(ValueError):
         npo_topk_tail_kl(torch.zeros(1, 3), ids, log_mu, complete, **kwargs)
 
@@ -637,3 +639,18 @@ def test_policy_loss_config_validates_the_anchor_settings():
     for bad in ({"npo_ema_update_every": 0}, {"npo_beta": 1.0}, {"npo_alpha": 1.0}, {"npo_kl_chunk_size": 0}):
         with pytest.raises(ValueError):
             PolicyLossConfig(**bad)
+
+
+@pytest.mark.parametrize("kind", ["module", "functional"])
+def test_dropout_is_rejected(kind):
+    from verl.trainer.ppo.npo import validate_npo_anchor_model
+
+    model = torch.nn.Sequential(torch.nn.Linear(4, 4), torch.nn.Dropout(0.0))
+    model[0].attention_dropout = 0.0
+    validate_npo_anchor_model(model)
+    if kind == "module":
+        model[1].p = 0.1
+    else:
+        model[0].attention_dropout = 0.1
+    with pytest.raises(ValueError, match="zero dropout"):
+        validate_npo_anchor_model(model)

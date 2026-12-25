@@ -279,10 +279,6 @@ def validate_config(
     _validate_router_replay_config(actor_config, config.algorithm.get("rollout_correction", None))
     _validate_score_centering_config(config)
     _validate_bpo_npo_config(config)
-    if actor_config.loss_agg_mode == "prompt-mean":
-        from verl.trainer.ppo.prompt_mean import validate_prompt_mean_config
-
-        validate_prompt_mean_config(config)
 
     if not config.actor_rollout_ref.actor.use_dynamic_bsz:
         if use_reference_policy:

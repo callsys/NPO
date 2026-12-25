@@ -752,9 +752,7 @@ class FSDPEngine(BaseEngine):
         )
         tu.assign_non_tensor(data, batch_num_tokens=batch_num_tokens.item())
         tu.assign_non_tensor(data, dp_size=self.get_data_parallel_size())
-        if tu.get_non_tensor_data(data=data, key="npo", default=False) or tu.get_non_tensor_data(
-            data=data, key="count_valid_responses", default=False
-        ):
+        if tu.get_non_tensor_data(data=data, key="npo", default=False):
             # Synthetic padding responses must not dilute the response-level
             # objective. Count once for the WHOLE minibatch, before splitting it.
             num_responses = torch.stack([mask.bool().any() for mask in data["loss_mask"].unbind()]).sum()

@@ -2,8 +2,7 @@
 
 Reuses the exact stratified 9-domain pretraining & general corpus
 (wikipedia, fineweb_edu, c4_web, books_pg19, science_arxiv, biomed_pubmed, news_cnn, code, chat_nonmath)
-and temperature-calibration logic from ``ood_nll.py``, but runs directly on the live
-FSDP2/HF actor module during training validation steps (no checkpoint disk reload).
+of ``corpus.py`` and runs directly on the live FSDP2/HF actor module at every validation.
 
 Rank 0 builds/broadcasts the tokenized corpus once at init, shards documents across
 data-parallel ranks, evaluates logits with FP32 teacher-forcing NLL, and returns
@@ -101,7 +100,7 @@ class OnlineNLLEvaluator:
         self.baseline: dict[str, float] | None = None
 
     def _load_corpus(self, tokenizer) -> list[dict[str, Any]]:
-        from integrations.azure.recipes.qwen3_06b_countdown.ood_nll import build_corpus
+        from integrations.azure.recipes.general_nll.corpus import build_corpus
 
         if dist.is_available() and dist.is_initialized():
             rank = dist.get_rank()

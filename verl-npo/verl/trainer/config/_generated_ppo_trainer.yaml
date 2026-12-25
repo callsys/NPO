@@ -330,9 +330,6 @@ actor_rollout_ref:
       num_repeat_rollouts: null
     calculate_log_probs: true
     topk_log_probs: 0
-    sampler_sync_every: 1
-    sampler_weight_noise_scale: 0.0
-    sampler_weight_noise_seed: 0
     agent:
       _target_: verl.workers.config.AgentLoopConfig
       num_workers: 8

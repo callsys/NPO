@@ -1754,8 +1754,6 @@ class PPOTrainer(ABC):
         assert len(output) == len(batch)
 
         fields = ["entropy", "log_probs", "response_mask"]
-        if self.config.actor_rollout_ref.actor.get("loss_agg_mode") == "prompt-mean":
-            fields.append("uid")
         if self.config.actor_rollout_ref.rollout.calculate_log_probs:
             fields.extend(["responses", "rollout_log_probs"])
         data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=fields)
@@ -1767,14 +1765,6 @@ class PPOTrainer(ABC):
             keys=batch.keys, partition_id=batch.partition_id, fields=data.select("old_log_probs", "entropy")
         )
 
-        entropy_kwargs = {}
-        if self.config.actor_rollout_ref.actor.get("loss_agg_mode") == "prompt-mean":
-            from verl.trainer.ppo.prompt_mean import make_prompt_mean_weights
-
-            entropy_kwargs["prompt_mean_weights"] = make_prompt_mean_weights(
-                list(data["uid"]), [mask.sum().item() for mask in data["response_mask"].unbind()]
-            )
-            data.pop("uid")
         data = DataProto(batch=data.to_padded_tensor())
 
         # 3. calculate actor entroy metrics
@@ -1784,7 +1774,6 @@ class PPOTrainer(ABC):
             loss_mask=data.batch["response_mask"],
             loss_agg_mode=actor_config.loss_agg_mode,
             loss_scale_factor=actor_config.loss_scale_factor,
-            **entropy_kwargs,
         )
         old_log_prob_metrics = {
             "actor/entropy": entropy_agg.detach().item(),
@@ -1956,11 +1945,6 @@ class PPOTrainer(ABC):
 
     def _update_actor(self, batch: KVBatchMeta, metrics: dict) -> KVBatchMeta:
         """Update the actor network."""
-        if self.config.actor_rollout_ref.actor.get("loss_agg_mode") == "prompt-mean":
-            from verl.trainer.ppo.prompt_mean import prepare_prompt_mean_batch
-
-            dp_rank_mapping = self.actor_rollout_wg._dispatch_info["actor"]
-            batch = prepare_prompt_mean_batch(batch, self.config, max(dp_rank_mapping) + 1, step=self.global_steps)
         ppo_mini_batch_size = self.config.actor_rollout_ref.actor.ppo_mini_batch_size
         ppo_mini_batch_size = ppo_mini_batch_size * self.config.actor_rollout_ref.rollout.n
         calculate_entropy = self.config.actor_rollout_ref.actor.calculate_entropy or (
@@ -1988,8 +1972,6 @@ class PPOTrainer(ABC):
             "distillation_only": distillation_only,
             "score_centering": score_centering,
             "npo": self.config.actor_rollout_ref.actor.policy_loss.get("loss_mode") == "npo",
-            "count_valid_responses": self.config.actor_rollout_ref.actor.policy_loss.get("loss_mode")
-            in ("geo_mean", "dppo_tv"),
             "global_batch_size": ppo_mini_batch_size,
             "mini_batch_size": ppo_mini_batch_size,
             "epochs": self.config.actor_rollout_ref.actor.ppo_epochs,
