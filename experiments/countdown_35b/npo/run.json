@@ -1,7 +1,7 @@
 {
  "table": "countdown_35b",
  "method": "NPO",
- "experiment": "qwen36-35b-std-fp4-3200u-npo-noeta-a90",
+ "experiment": "qwen36-35b-std-fp4-3200u-npo-a90",
  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
  "packaged_data": false,

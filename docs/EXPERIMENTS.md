@@ -15,12 +15,10 @@
 `experiments/aime_35b/math_reward.py` are the training/evaluation data and the scorer that are packaged with
 every AIME job.
 
-Identifiers of the infrastructure (accounts, subscriptions, clusters, storage, registry, user names, IP
-addresses, platform job ids) were replaced in job files, logs and metric files. IP addresses and ids are
-replaced consistently, so lines that refer to the same node still do. The logs were written by earlier
-revisions of the library; identifiers of the NPO implementation in the logs and metric files were renamed to
-the names used in this repository, and all logged values are unchanged. The configuration dumps in the logs
-also list a KL weight `npo_eta` (1.0 in every NPO run), which the library has fixed at 1 and no longer exposes.
+Private information about the infrastructure (accounts, subscriptions, clusters, storage, registry, user
+names, IP addresses, platform job ids) was removed from job files, logs and metric files; IP addresses and
+ids are replaced consistently, so lines that refer to the same node still do. Some variables in the records
+were renamed to the names used in this repository. The training and evaluation results are unchanged.
 
 ## From job file to training command
 

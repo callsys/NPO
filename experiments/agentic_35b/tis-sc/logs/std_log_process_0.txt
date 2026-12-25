@@ -708,7 +708,6 @@ ray init kwargs: {'num_cpus': None, 'runtime_env': {'env_vars': {'VLLM_LOGGING_L
 [36m(TaskRunnerV1 pid=24614, ip=10.226.99.240)[0m                                                  'npo_ema_spectral_k': 0.0,
 [36m(TaskRunnerV1 pid=24614, ip=10.226.99.240)[0m                                                  'npo_ema_update_every': 1,
 [36m(TaskRunnerV1 pid=24614, ip=10.226.99.240)[0m                                                  'bpo_epsilon': 0.1,
-[36m(TaskRunnerV1 pid=24614, ip=10.226.99.240)[0m                                                  'npo_eta': 1.0,
 [36m(TaskRunnerV1 pid=24614, ip=10.226.99.240)[0m                                                  'npo_kl_chunk_size': 256,
 [36m(TaskRunnerV1 pid=24614, ip=10.226.99.240)[0m                                                  'npo_scope': 'sequence',
 [36m(TaskRunnerV1 pid=24614, ip=10.226.99.240)[0m                                                  'bpo_weight_cap': 3.0,

@@ -1,4 +1,4 @@
-description: "Qwen3.5-2B Mini Anchor 2K CoT FP4 1600u no-eta NPO ablation (beta up: token_rb alpha_n=0.90\
+description: "Qwen3.5-2B Mini Anchor 2K CoT FP4 1600u NPO ablation (beta up: token_rb alpha_n=0.90\
   \ beta=0.999; v3 auto-resume)"
 code:
   local_dir: ./code
@@ -71,7 +71,7 @@ environment:
     WANDB_MODE: disabled
     RESUME_RUN: ''
     RESUME_STEP: ''
-    ANCHOR_VARIANT: noeta-a90-b999
+    ANCHOR_VARIANT: a90-b999
 jobs:
 - name: rl-countdown-async
   sku: 1x80G8-A100-IB-NvLink

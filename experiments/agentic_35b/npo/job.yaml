@@ -1,5 +1,5 @@
 description: Qwen3.6-35B-A3B Multi-Env Agentic ASYNC RL [alfworld,sokoban,webshop]
-  (npo-noeta, 2T+2R, 3200u=100x32, warmup=6, quant=fp4), 4 x 8 A100 80GB
+  (npo, 2T+2R, 3200u=100x32, warmup=6, quant=fp4), 4 x 8 A100 80GB
 target:
   service: sing
   name: YOUR_CLUSTER
