@@ -208,11 +208,11 @@ class RolloutCorrectionConfig(BaseConfig):
     def __post_init__(self):
         if self.loss_type in ("bpo", "npo"):
             if not self.bypass_mode:
-                raise ValueError("BPO requires bypass_mode=True to use the actual sampler log probabilities.")
+                raise ValueError("BPO and NPO require bypass_mode=True to use the actual sampler log probabilities.")
             if self.rollout_is is not None or self.rollout_rs is not None or self.rollout_is_batch_normalize:
-                raise ValueError("BPO requires rollout_is=None, rollout_rs=None and rollout_is_batch_normalize=False.")
+                raise ValueError("BPO and NPO require rollout_is=None, rollout_rs=None and rollout_is_batch_normalize=False.")
             if self.score_centering:
-                raise ValueError("BPO cannot be combined with score_centering.")
+                raise ValueError("BPO and NPO cannot be combined with score_centering.")
         if not self.score_centering:
             return
         if not self.bypass_mode or self.loss_type != "reinforce":

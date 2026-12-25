@@ -35,7 +35,7 @@ low-precision inputs use FP32 for the weights and loss.
 
 Defaults are `bpo_epsilon=0.1`, `bpo_weight_cap=3.0` and the actor's existing
 `clip_ratio_low=clip_ratio_high=0.2`. Smoothing and the cap must be finite and
-strictly positive. The practical loss has no PMD `eta` parameter.
+strictly positive.
 
 **Enable through the existing Qwen3/DAPO experiment path**
 

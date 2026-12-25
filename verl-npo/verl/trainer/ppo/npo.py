@@ -13,7 +13,7 @@
 # limitations under the License.
 """NPO trajectory residual with sampler top-k + one aggregate tail KL.
 
-This retains the squared residual, not the practical NPO weight approximation.
+This retains the squared residual, not the practical BPO weight approximation.
 The KL is exact on the recorded partition; it is full-vocabulary KL only when
 that partition retains all positive sampler categories individually.
 """

@@ -14,11 +14,11 @@
 # (REV, default HEAD), so the submitted code is reproducible from Git.
 set -euo pipefail
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-repo="$(git -C "$here" rev-parse --show-toplevel)"
+repo="$(cd -- "$here/../../.." && pwd)"
 
 algo=${1:-}
 case "$algo" in
-    grpo|sc|tis-sc|bpo-sampler|bpo-trainer|bpo-v2|bpo-v2-alpha|rb-bpo-v2|rb-bpo-v2-alpha|rb-bpo-v2-fisher|rb-bpo-v2-rkl|rb-bpo-v2-fkl|rb-bpo-v2-js|rb-bpo-v2-chi2|he-bpo-v2|soft-he-rb-bpo-v2|ada-rb-bpo-v2|pi0-fisher-rb-bpo-v2|combo-rb-bpo-v2|ema-bpo-v2|bpo-v3|bpo-v3-snr|bpo-v3-spectral|bpo-v3-decoupled|bpo-v3-ada|probl2-bpo|pmd-mean|rebel|tb-vargrad|klpo|dro-ref|kl-cov|sapo) ;;
+    npo|grpo|sc|tis-sc|bpo-sampler|bpo-trainer|bpo-v2|bpo-v2-alpha|rb-bpo-v2|rb-bpo-v2-alpha|rb-bpo-v2-fisher|rb-bpo-v2-rkl|rb-bpo-v2-fkl|rb-bpo-v2-js|rb-bpo-v2-chi2|he-bpo-v2|soft-he-rb-bpo-v2|ada-rb-bpo-v2|pi0-fisher-rb-bpo-v2|combo-rb-bpo-v2|ema-bpo-v2|bpo-v3|bpo-v3-snr|bpo-v3-spectral|bpo-v3-decoupled|bpo-v3-ada|probl2-bpo|pmd-mean|rebel|tb-vargrad|klpo|dro-ref|kl-cov|sapo) ;;
     *) echo "usage: prepare.sh <algo> [output-dir]" >&2; exit 2 ;;
 esac
 rev=$(git -C "$repo" rev-parse --verify "${REV:-HEAD}^{commit}")

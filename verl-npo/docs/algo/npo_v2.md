@@ -25,8 +25,8 @@ h_it = log pi(y_it) - log pi0(y_it) + K(pi)_it - K(pi0)_it
 b_it = log pi0(y_it) - log r(y_it) + K(pi0)_it - K(r)_it        # 仅 alpha < 1
 f_it = h_it + (1 - alpha) * b_it
 
-sequence（BPO-mismatch）: L = sum_i (eta*A_i - sum_t f_it)^2 / (2*eta) / N
-token   （BPO-v2）      : L = sum_i sum_t (eta*A_i - f_it)^2 / (2*eta) / N
+sequence（BPO-mismatch）: L = sum_i (A_i - sum_t f_it)^2 / 2 / N
+token   （BPO-v2）      : L = sum_i sum_t (A_i - f_it)^2 / 2 / N
 ```
 
 `N` 与原实现相同：`token-mean` 为全局有效 response token 数，`seq-mean-token-sum` 为全局有效回答数；
@@ -35,20 +35,20 @@ token   （BPO-v2）      : L = sum_i sum_t (eta*A_i - f_it)^2 / (2*eta) / N
 实现直接对平方残差做 autograd（`pi0/r/mu/A` 全部冻结），梯度为
 
 ```text
-grad L = -sum_i sum_t [A_i - f_it / eta] * grad h_it / N
+grad L = -sum_i sum_t [A_i - f_it] * grad h_it / N
 grad h_it = grad log pi(y_it) - sum_v mu(v) grad log pi(v)      # sampler-centered score
 ```
 
 即笔记第 12.3 节：权重里的 log-ratio 与两项 KL 只取当前位置。sequence 模式下同一条回答的所有 token
-共用 `A_i - sum_k f_ik / eta`。与 `origin/bpo-v2` 分支的 detached-advantage PG＋SC surrogate 不同，
+共用 `A_i - sum_k f_ik`。与 `origin/bpo-v2` 分支的 detached-advantage PG＋SC surrogate 不同，
 这里保留本分支“可微 KL 残差”的写法，所以 loss 数值就是平方目标本身，无需单独的 objective 指标。
 
 ## 与 sequence 模式的关系
 
 在完整词表、固定 sampler、`phi=1` 的精确条件下（证明见笔记第 9、14 节）：
 
-- 两种模式的 **population 梯度相同**，目标只差与参数无关的常数 `eta/2 * E[(T-1) * A^2]`；
-- 单条样本梯度不同：sequence 多出 `k != t` 的交叉项 `f_ik * centered_score_it / eta`，其期望为零；
+- 两种模式的 **population 梯度相同**，目标只差与参数无关的常数 `1/2 * E[(T-1) * A^2]`；
+- 单条样本梯度不同：sequence 多出 `k != t` 的交叉项 `f_ik * centered_score_it`，其期望为零；
 - 初始化 `pi = pi0` 时每个 `h_it = 0`，`alpha = 1` 下两者都退化为 SC-PG；
 - v2 的最小值一般不为零（回答级奖励标签留下方差常数），PMD 解处是驻点而不是零残差。
 

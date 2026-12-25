@@ -12,7 +12,7 @@
 set -euo pipefail
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-repo="$(git -C "$here" rev-parse --show-toplevel)"
+repo="$(cd -- "$here/../../.." && pwd)"
 
 algo=${1:-}
 [[ -n "$algo" ]] || { echo "usage: prepare_async.sh <algo> [output-dir]" >&2; exit 2; }

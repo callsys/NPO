@@ -7,7 +7,7 @@
 | `job.yaml` | The job file of the run. All hyperparameters are in its `environment.env` block. Cluster, storage, registry and identity are placeholders (`YOUR_...`). |
 | `launch.sh` | Builds the job directory from `verl-npo/`. Submits nothing. |
 | `run.json` | Experiment name, container image, names of the training runs and of the log sets. |
-| `logs/` | Raw stdout/stderr of every node, for every attempt the platform kept (`std_log_process_<node>.txt`, `retry_001/...`). |
+| `logs/` | stdout/stderr of every node, for every attempt the platform kept (`std_log_process_<node>.txt`, `retry_001/...`). |
 | `metrics/<training run>/` | `metrics.jsonl` written by the head node of each attempt, the list of stored files with modification times (`blobs.json`), the committed checkpoints (`checkpoints.json`), and `config/run-identity.json`. |
 
 `experiments/manifest.json` lists all runs. `experiments/paper_tables/` holds the paper's result tables
@@ -18,7 +18,10 @@ every AIME job.
 Private information about the infrastructure (accounts, subscriptions, clusters, storage, registry, user
 names, IP addresses, platform job ids) was removed from job files, logs and metric files; IP addresses and
 ids are replaced consistently, so lines that refer to the same node still do. Some variables in the records
-were renamed to the names used in this repository. The training and evaluation results are unchanged.
+were renamed to the names used in this repository, and an unused setting was removed from the configuration
+records (one line of each configuration dump in the logs, one key of each `run-identity.json`); the file sizes
+listed in `blobs.json` are those of the files in this repository. The training and evaluation results are
+unchanged.
 
 ## From job file to training command
 

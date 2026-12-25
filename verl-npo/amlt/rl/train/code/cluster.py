@@ -25,7 +25,6 @@ ALGORITHMS = {
     "gspo",
     "sc",
     "tis-sc",
-    "bpo",
     "bpo-paper",
     "bpo-sampler",
     "bpo-trainer",
@@ -126,6 +125,8 @@ ASYNC_IDENTITY_ENV = (
     "ROLLOUT_GPU_MEM_UTIL", "VAL_BATCH_SIZE", "WEIGHT_DECAY", "GRAD_CLIP",
 )
 IDENTITY_KEY = "config/run-identity.json"
+EARLIER_NAMES = {"BPO_ALPHA": "NPO_ANCHOR_MIX", "BPO_EMA_DECAY": "NPO_BETA", "BPO_EMA_NESTEROV": "NPO_ALPHA",
+                 "BPO_RESIDUAL_SCOPE": "NPO_SCOPE"}
 
 
 def run_identity():
@@ -155,6 +156,9 @@ def bind_identity(blob, resume, *, create_if_missing=False):
         return
     except Exception as error:
         raise RuntimeError(f"{resume} has no readable {IDENTITY_KEY}; its settings cannot be verified") from error
+    for earlier, name in EARLIER_NAMES.items():
+        if earlier in recorded and name not in recorded:
+            recorded[name] = recorded.pop(earlier)
     names = set(IDENTITY_ENV)
     if current.get("identity_version") == 2:
         extra = (set(current) | set(recorded)) - names - {"identity_version", "source_revision"}

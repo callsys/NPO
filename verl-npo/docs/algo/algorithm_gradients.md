@@ -15,7 +15,7 @@ Last updated: 12/01/2026.
 | `pi0` | 本轮 rollout 第一次更新前的 trainer，每轮 rollout 缓存一次 | 冻结 |
 | `r` | 长期 reference，始终是原始 `model.path` 的权重 | 冻结 |
 | `A_i` | 回答 `i` 的 GRPO advantage：`R_i - 组内均值`，**不除 std**，广播到该回答所有 token | 冻结 |
-| `eta`、`alpha` | `eta` 固定为 1（代码中没有这个参数）、`npo_anchor_mix`（局部锚点权重） | 常数 |
+| `alpha` | `npo_anchor_mix`（局部锚点权重） | 常数 |
 | `N` | 全局 optimizer minibatch 的有效 response token 数（`token-mean`） | — |
 | `H` | 该前缀记录的 sampler top-k（默认 128）token 集合；其余为 tail | — |
 
@@ -62,10 +62,10 @@ grad h_it = u~_it ,  grad b_it = 0
 | --- | --- | --- | --- | --- |
 | SC | `sc` | `A_i` | 无 | SC |
 | TIS + SC | `tis-sc` | `A_i`，score 换成加权形式（见下） | 无 | 加权 SC |
-| BPO（含 mismatch） | `bpo-sampler` | `A_i - (1/eta) * sum_k [log pi/mu + K(pi)]_ik` | 整条回答共享 | SC 减去 mismatch 反馈，一般不等于 SC |
-| BPO（解决 mismatch） | `bpo-trainer` | `A_i - (1/eta) * sum_k [log pi/pi0 + K(pi) - K(pi0)]_ik` | 整条回答共享 | 数值边界内等于 SC |
-| BPO-v2（解决 mismatch） | `bpo-v2` | `A_i - (1/eta) * [log pi/pi0 + K(pi) - K(pi0)]_it` | 只取当前 token | 数值边界内等于 SC |
-| BPO-v2（带 alpha） | `bpo-v2-alpha` | `A_i - (1/eta) * [h_it + (1 - alpha) * b_it]`，`q = pi0` | 只取当前 token | SC 减去 `(1-alpha)/eta * b_it` |
+| BPO（含 mismatch） | `bpo-sampler` | `A_i - sum_k [log pi/mu + K(pi)]_ik` | 整条回答共享 | SC 减去 mismatch 反馈，一般不等于 SC |
+| BPO（解决 mismatch） | `bpo-trainer` | `A_i - sum_k [log pi/pi0 + K(pi) - K(pi0)]_ik` | 整条回答共享 | 数值边界内等于 SC |
+| BPO-v2（解决 mismatch） | `bpo-v2` | `A_i - [log pi/pi0 + K(pi) - K(pi0)]_it` | 只取当前 token | 数值边界内等于 SC |
+| BPO-v2（带 alpha） | `bpo-v2-alpha` | `A_i - [h_it + (1 - alpha) * b_it]`，`q = pi0` | 只取当前 token | SC 减去 `(1-alpha) * b_it` |
 
 说明：
 
@@ -74,7 +74,7 @@ grad h_it = u~_it ,  grad b_it = 0
 - “更新前等于 SC”指同一个 minibatch、同一份 logits 下 `h_it = 0`；实际训练中 anchor forward 与训练 forward
   的 batching 不同，会有小的数值差。
 - `bpo-trainer` 与 `bpo-v2` 在精确 population 条件下期望梯度相同，单条样本梯度相差交叉项
-  `(1/eta) * sum_{k != t} h_ik * u~_it`（期望为零）。推导见 [BPO-v2](npo_v2.md)。
+  `sum_{k != t} h_ik * u~_it`（期望为零）。推导见 [BPO-v2](npo_v2.md)。
 
 ## 各版本的 loss 与实现位置
 
@@ -116,8 +116,8 @@ centering 项里 head 的 `w` 没有这一步；只有比值小于 `e^-20` 时�
 
 ```text
 S_i = sum_t [ log pi(y_it) - log mu(y_it) + K(pi)_it ]
-L = (1/N) * sum_i (eta * A_i - S_i)^2 / (2 * eta)
-grad L = -(1/N) * sum_i (A_i - S_i / eta) * sum_t u~_it
+L = (1/N) * sum_i (A_i - S_i)^2 / 2
+grad L = -(1/N) * sum_i (A_i - S_i) * sum_t u~_it
 ```
 
 `pi0 != mu` 时 `S_i` 在更新前就不为零，这就是 mismatch 带来的初始反馈。
@@ -129,8 +129,8 @@ grad L = -(1/N) * sum_i (A_i - S_i / eta) * sum_t u~_it
 
 ```text
 S_i = sum_t [ log pi(y_it) - log pi0(y_it) + K(pi)_it - K(pi0)_it ]
-L = (1/N) * sum_i (eta * A_i - S_i)^2 / (2 * eta)
-grad L = -(1/N) * sum_i (A_i - S_i / eta) * sum_t u~_it
+L = (1/N) * sum_i (A_i - S_i)^2 / 2
+grad L = -(1/N) * sum_i (A_i - S_i) * sum_t u~_it
 ```
 
 centering 分布仍是 `mu`，只有锚点换成 `pi0`。`log pi0(y)` 与 `K(pi0)` 在每轮 rollout 的第一次更新前
@@ -141,8 +141,8 @@ centering 分布仍是 `mu`，只有锚点换成 `pi0`。`log pi0(y)` 与 `K(pi0
 
 ```text
 h_it = log pi(y_it) - log pi0(y_it) + K(pi)_it - K(pi0)_it
-L = (1/N) * sum_i sum_t (eta * A_i - h_it)^2 / (2 * eta)
-grad L = -(1/N) * sum_i sum_t (A_i - h_it / eta) * u~_it
+L = (1/N) * sum_i sum_t (A_i - h_it)^2 / 2
+grad L = -(1/N) * sum_i sum_t (A_i - h_it) * u~_it
 ```
 
 配置：在上一版基础上 `npo_scope=token`。代码：`compute_policy_loss_npo` 的
@@ -152,12 +152,12 @@ grad L = -(1/N) * sum_i sum_t (A_i - h_it / eta) * u~_it
 
 ```text
 b_it = log pi0(y_it) - log r(y_it) + K(pi0)_it - K(r)_it
-L = (1/N) * sum_i sum_t (eta * A_i - h_it - (1 - alpha) * b_it)^2 / (2 * eta)
-grad L = -(1/N) * sum_i sum_t (A_i - [h_it + (1 - alpha) * b_it] / eta) * u~_it
+L = (1/N) * sum_i sum_t (A_i - h_it - (1 - alpha) * b_it)^2 / 2
+grad L = -(1/N) * sum_i sum_t (A_i - [h_it + (1 - alpha) * b_it]) * u~_it
 ```
 
 `b_it` 不求导，但乘在 centered score 前面，所以它改变梯度；这不同于在 loss 外加 `KL(pi || r)` 惩罚。
-局部 PMD 解为 `pi* ∝ pi0^alpha * r^(1-alpha) * exp(eta * A_mu)`。`log r(y)` 与 `K(r)` 由独立的冻结
+局部 PMD 解为 `pi* ∝ pi0^alpha * r^(1-alpha) * exp(A_mu)`。`log r(y)` 与 `K(r)` 由独立的冻结
 reference worker 每轮 rollout 缓存一次（`_compute_ref_log_prob`）。
 配置：在上一版基础上 `npo_anchor_mix=0.5`（`NPO_ANCHOR_MIX` 可调）。说明见 [双锚点](npo_dual_anchor.md)。
 

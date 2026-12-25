@@ -13,11 +13,13 @@ environment variables read by the recipe `integrations/azure/recipes/qwen3_4b_da
 | NPO loss | `loss_mode=npo`, `npo_scope=token_rb`, `npo_anchor=trainer` | `ALGO=npo` | — |
 | Memory decay β | `npo_beta` | `NPO_BETA` | 0.99 |
 | Lookahead α | `npo_alpha` | `NPO_ALPHA` | 0.90 |
-| Mixing with a second reference (must stay 0 for NPO) | `npo_anchor_mix` | `NPO_ANCHOR_MIX` | 0.0 |
+| Weight of a per-cycle local anchor relative to the Nesterov anchor (0 in NPO: Nesterov anchor only) | `npo_anchor_mix` | `NPO_ANCHOR_MIX` | 0.0 |
 | Anchor update period | `npo_ema_update_every` | `EMA_UPDATE_EVERY_UPDATES` | 1 (every optimizer update) |
 | Top-K of the behavior distribution stored per token | `rollout.topk_log_probs` | `SAMPLER_TOPK` | 128 |
 
-`npo_anchor_mix` is not a hyperparameter of NPO: it mixes in a second, frozen reference and is 0 in NPO.
+`npo_anchor_mix` is not a hyperparameter of NPO. It is the weight of a second, local anchor (the trainer
+weights at the start of a synchronization cycle); the Nesterov anchor gets weight `1 - npo_anchor_mix`. NPO
+uses 0, i.e. the Nesterov anchor alone.
 The KL weight is fixed at 1; there is no such parameter.
 
 `ALGO=npo` resolves to:

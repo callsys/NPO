@@ -67,7 +67,7 @@ All rows, including GRPO, SC and the ablations, can be recomputed from the logs 
 | Path | Content |
 |---|---|
 | [`verl-npo/`](verl-npo) | The training library, a fork of [verl](https://github.com/verl-project/verl), with NPO and all compared methods (GRPO, GSPO, SC, TIS-SC, BPO). |
-| [`experiments/`](experiments) | One directory per paper run (32 runs in 5 groups): job file, launch script, raw logs of every attempt the platform kept, metric files of every attempt. |
+| [`experiments/`](experiments) | One directory per paper run (32 runs in 5 groups): job file, launch script, logs of every attempt the platform kept, metric files of every attempt. |
 | [`tools/`](tools) | Build the job of a run, print its training command, recompute the paper tables from the logs. |
 | [`docs/`](docs) | [`NPO.md`](docs/NPO.md): where the method lives in the code and how it is configured. [`EXPERIMENTS.md`](docs/EXPERIMENTS.md): settings of every experiment and the layout of the logs. |
 
@@ -187,8 +187,8 @@ Each `experiments/<group>/<method>/` contains `job.yaml` (all hyperparameters), 
 metric files written during training, for every attempt).
 
 We removed private information about the experimental infrastructure (accounts, clusters, storage, IP
-addresses) from the job files and logs, and renamed some variables to the names used in this repository. The
-training and evaluation results in the logs are unchanged.
+addresses) from the job files and logs, renamed some variables to the names used in this repository, and removed an unused setting from the
+configuration records. The training and evaluation results in the logs are unchanged.
 
 ## 6. Acknowledgment
 

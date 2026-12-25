@@ -18,7 +18,7 @@
 set -euo pipefail
 recipe_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
-usage="usage: train_algo.sh <grpo|sc|tis-sc|bpo-sampler|bpo-trainer|bpo-v2|bpo-v2-alpha|rb-bpo-v2|rb-bpo-v2-alpha|rb-bpo-v2-fisher|rb-bpo-v2-rkl|rb-bpo-v2-fkl|rb-bpo-v2-js|rb-bpo-v2-chi2|he-bpo-v2|soft-he-rb-bpo-v2|ada-rb-bpo-v2|pi0-fisher-rb-bpo-v2|combo-rb-bpo-v2|ema-bpo-v2|probl2-bpo|pmd-mean|rebel|tb-vargrad|klpo|dro-ref|kl-cov|sapo> [--dry-run] [overrides...]"
+usage="usage: train_algo.sh <npo|grpo|gspo|sc|tis-sc|bpo-paper|bpo-sampler|bpo-trainer|bpo-v2|bpo-v2-alpha|rb-bpo-v2|rb-bpo-v2-alpha|rb-bpo-v2-fisher|rb-bpo-v2-rkl|rb-bpo-v2-fkl|rb-bpo-v2-js|rb-bpo-v2-chi2|he-bpo-v2|soft-he-rb-bpo-v2|ada-rb-bpo-v2|pi0-fisher-rb-bpo-v2|combo-rb-bpo-v2|ema-bpo-v2|probl2-bpo|pmd-mean|rebel|tb-vargrad|klpo|dro-ref|kl-cov|sapo> [--dry-run] [overrides...]"
 algo=${1:-}
 [[ -n "$algo" ]] || { echo "$usage" >&2; exit 2; }
 shift
@@ -144,7 +144,7 @@ case "$algo" in
     sc) specific=$(score_centering null) ;;
     tis-sc) specific=$(score_centering token) ;;
     bpo-sampler) specific=$(npo sampler sequence 1.0) ;;
-    bpo|bpo-trainer) specific=$(npo trainer sequence 1.0) ;;
+    bpo-trainer) specific=$(npo trainer sequence 1.0) ;;
     bpo-v2) specific=$(npo trainer token 1.0) ;;
     bpo-v2-alpha)
         # The frozen long-term reference is loaded from the ORIGINAL model.path.

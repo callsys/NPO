@@ -1,4 +1,4 @@
-# BPO trajectory residual with top-k + tail KL
+# NPO trajectory residual with top-k + tail KL
 
 Last updated: 11/10/2026.
 
@@ -10,8 +10,6 @@ For code permalinks, W&B runs, reward/diagnostic curves, raw metrics, and the
 platform interruption timeline, see the
 BPO implementation and experiment analysis report (2026-11-10) (not included in this repository).
 
-For the subsequent large-eta control on the same 64 A100 40GB allocation, see
-BPO eta=10,000 experiment (not included in this repository).
 
 `policy_loss.loss_mode=npo` retains the response-level squared residual
 from the supplied BPO derivation. The conditional KL uses the actual sampler's
@@ -34,14 +32,14 @@ pi_tail = sum_{v outside H} pi_v
 K_t = sum_H mu_v * (log(mu_v) - log(pi_v))
       + mu_tail * (log(mu_tail) - log(pi_tail))
 H_i = sum_{valid response t} [log(pi(y_t)) - log(mu(y_t)) + K_t]
-L_i = (eta * A_i - H_i)^2 / (2 * eta)
+L_i = (A_i - H_i)^2 / 2
 N = total valid response tokens in the global optimizer minibatch
 L = sum_i L_i / N                         # default: loss_agg_mode=token-mean
 ```
 
 The prompt weight is `phi(x)=1`. First sum the **whole response**, then square;
 there is no per-token square or length normalization inside `H_i`. Autograd produces
-`-(A_i - H_i/eta) * grad(H_i)` for each `L_i`, then divides the summed gradients by
+`-(A_i - H_i) * grad(H_i)` for each `L_i`, then divides the summed gradients by
 `N`. Both current sampled logprobs and current KL stay
 in the graph; sampler probabilities and advantages are frozen. There is no
 practical-BPO weight cap, sign mask, PPO clip, IS, rejection sampling, additional
@@ -141,7 +139,6 @@ Recording 128 head probabilities does not truncate sampling; use `NPO_TOPK=256`
 or larger for a separate KL-approximation comparison. The outer token normalization
 matches the archived baselines, while BPO retains its response-level square and
 residual feedback; matching the denominator does not make the objectives identical.
-`eta` is fixed at 1; the implementation has no such parameter.
 The residual target uses group-mean-centered rewards on their original scale;
 there is no per-prompt standard-deviation rescaling.
 
@@ -209,7 +206,7 @@ eight optimizer updates without OOM or nonfinite BPO metrics; the second rollout
 started successfully. First-step loss was `0.000635923`, token-mean KL
 `0.000592958`, gradient norm `0.402523`, and actor-update time `307.68 s` within
 an `880.05 s` training step. These checks establish initial execution, not
-long-run convergence or a tuned eta. The deployment snapshot, exact configuration,
+long-run convergence. The deployment snapshot, exact configuration,
 and first-step report are recorded in the
 experiment archive (not included in this repository).
 

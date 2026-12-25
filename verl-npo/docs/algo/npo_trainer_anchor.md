@@ -1,4 +1,4 @@
-# BPO trainer anchor (R01)
+# NPO trainer anchor (R01)
 
 Last updated: 11/10/2026.
 
@@ -20,13 +20,13 @@ With the same fixed sampler head plus one aggregate tail category in both KLs:
 ```text
 K(pi) = KL_topk_tail(mu || pi)
 H_i = sum_valid_t [(log pi(y_t) - log pi_old(y_t)) + (K(pi)_t - K(pi_old)_t)]
-L = sum_i (eta * A_i - H_i)^2 / (2 * eta) / N
+L = sum_i (A_i - H_i)^2 / 2 / N
 N = total valid response tokens in the global optimizer minibatch
 ```
 
 This is the KL-difference form of R01. In the full-vocabulary limit its increment is
 `log(pi/pi_old)(y) - E_mu[log(pi/pi_old)]`. The gradient is
-`-(A_i - H_i/eta) * grad(H_i) / N`, where `grad(H_i)` is the sampler-centered score.
+`-(A_i - H_i) * grad(H_i) / N`, where `grad(H_i)` is the sampler-centered score.
 Only the current trainer is differentiated. The response is still summed **before**
 squaring; token-mean only changes the outer normalization. The existing
 `seq-mean-token-sum` option still gives a response mean.
@@ -106,8 +106,8 @@ defined lifecycle. This is the per-rollout trainer anchor, not a long-term refer
 ## Review and launch
 
 The 64 x A100 40GB wrapper preserves the existing hardware/batch/optimizer settings,
-GRPO without std division, token-mean, top-k 128, and KL chunk size 256. It defaults
-to `eta=1`, uses a distinct experiment name and starts from the initial model.
+GRPO without std division, token-mean, top-k 128, and KL chunk size 256. It
+uses a distinct experiment name and starts from the initial model.
 It does not replace a currently running experiment automatically.
 
 ```bash

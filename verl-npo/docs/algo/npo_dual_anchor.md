@@ -15,30 +15,29 @@ Last updated: 11/10/2026.
 ```text
 H_i = sum_valid_t C_mu[log(pi/q)](y_t)
 B_i = sum_valid_t C_mu[log(q/r)](y_t)
-delta_i = eta * A_i - H_i - (1 - alpha) * B_i
-L = sum_i delta_i^2 / (2 * eta) / N
+delta_i = A_i - H_i - (1 - alpha) * B_i
+L = sum_i delta_i^2 / 2 / N
 N = 全局 optimizer minibatch 中的有效 response token 数
 ```
 
-默认 `q = mu`、`alpha = 0.5`、`eta = 1`；`A = reward - group_mean` 使用 GRPO，**不除标准差**。
+默认 `q = mu`、`alpha = 0.5`；`A = reward - group_mean` 使用 GRPO，**不除标准差**。
 整条回答先求和再平方，token-mean 只决定外层的 `N`；没有按回答长度缩放 `H` 或 `B`。
 `seq-mean-token-sum` 也可用，此时 `N` 为有效回答数。
 
 只对当前 `pi` 求梯度，`mu/q/r/A` 全部冻结：
 
 ```text
-grad L = -sum_i [A_i - (H_i + (1-alpha)*B_i)/eta] * grad H_i / N
+grad L = -sum_i [A_i - (H_i + (1-alpha)*B_i)] * grad H_i / N
 ```
 
 因此，虽然 `B` 不求导，它仍然改变 centered score 前的系数。
 这与在 loss 外加 `kl_loss_coef * KL(pi || r)` 不同；实现仍禁止额外 reference KL penalty。
-R02 笔记用 `delta^2/2`，本实现沿用现有 BPO 的 `delta^2/(2*eta)`，保持基线可比。
-固定 eta 时两者相差整体 eta 倍；默认 eta=1 时相同。扫描 eta 时需区分目标变化与梯度幅度变化。
+本实现与 R02 笔记一致，使用 `delta^2/2`。
 
 原 R02 在 `mu = pi_old`、使用该策略的 value/advantage 等条件下，局部解析策略为：
 
 ```text
-pi_star(a|s) proportional to pi_old(a|s)^alpha * r(a|s)^(1-alpha) * exp(eta*A_old(s,a))
+pi_star(a|s) proportional to pi_old(a|s)^alpha * r(a|s)^(1-alpha) * exp(A_old(s,a))
 ```
 
 当前 GRPO 回答级优势是已有实验的估计方式，不把上述 population 条件视为对实际训练效果的保证。
@@ -124,7 +123,7 @@ R01 使相同 trainer logits 下 `H=0`；当 `B != 0` 时，R02 已有 reference
 
 保留 `actor/npo_H_*`，新增 `actor/npo_B_mean`、`actor/npo_B_squared_mean`、
 `actor/npo_reference_feedback_abs_mean`；`actor/npo_feedback_abs_mean` 统计完整的
-`|H + (1-alpha)*B|/eta`，`npo_effective_advantage_abs_mean` 与 sign-flip 指标也使用完整残差。
+`|H + (1-alpha)*B|`，`npo_effective_advantage_abs_mean` 与 sign-flip 指标也使用完整残差。
 `actor/npo_ref_kl` 是 reference forward 上按有效 token 平均的 `K(r)`，不是额外 loss。
 
 - [核心 loss](../../verl/trainer/ppo/core_algos.py)：`compute_policy_loss_npo`。

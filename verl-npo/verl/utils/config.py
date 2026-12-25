@@ -213,21 +213,21 @@ def _validate_bpo_npo_config(config: DictConfig) -> None:
     )
     expected_type = "npo" if residual else "bpo"
     if policy_loss.get("loss_mode") not in (("npo",) if residual else ("bpo", "bypass_mode")):
-        raise ValueError(f"BPO loss_mode must match {expected_type!r} (practical BPO also accepts 'bypass_mode').")
+        raise ValueError(f"The loss_mode must match {expected_type!r} (practical BPO also accepts 'bypass_mode').")
     from verl.trainer.config.algorithm import RolloutCorrectionConfig
 
     corrections = (("algorithm.rollout_correction", algorithm_rc), ("policy_loss.rollout_correction", actor_rc))
     for name, correction in corrections:
         if correction.get("loss_type") != expected_type:
-            raise ValueError(f"BPO requires {name}.loss_type={expected_type!r} on both algorithm and actor.")
+            raise ValueError(f"BPO and NPO require {name}.loss_type={expected_type!r} on both algorithm and actor.")
         RolloutCorrectionConfig(**correction)
     rollout = config.actor_rollout_ref.rollout
     if not rollout.get("calculate_log_probs", False):
-        raise ValueError("BPO requires rollout.calculate_log_probs=True to record sampler probabilities.")
+        raise ValueError("BPO and NPO require rollout.calculate_log_probs=True to record sampler probabilities.")
     if not rollout.get("do_sample", True) or rollout.get("temperature", 1.0) <= 0:
-        raise ValueError("BPO requires stochastic training rollouts with temperature > 0.")
+        raise ValueError("BPO and NPO require stochastic training rollouts with temperature > 0.")
     if rollout.get("name") == "vllm" and rollout.get("logprobs_mode") != "processed_logprobs":
-        raise ValueError("BPO requires vLLM rollout.logprobs_mode='processed_logprobs' for the actual sampler.")
+        raise ValueError("BPO and NPO require vLLM rollout.logprobs_mode='processed_logprobs' for the actual sampler.")
 
     if residual:
         actor = config.actor_rollout_ref.actor
