@@ -1,0 +1,544 @@
+[
+ {
+  "dir": "experiments/countdown_35b/grpo",
+  "table": "countdown_35b",
+  "method": "GRPO",
+  "experiment": "qwen36-35b-std-fp4-3200u-grpo-r4",
+  "image": "YOUR_NAMESPACE/nvpt_2602_v9:safe",
+  "image_digest": "sha256:f9ec2e803a69de70680cea775282e0e94019caf5d669c65d14175ed897fd39f7",
+  "packaged_data": false,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "retry_001/std_log_process_0.txt",
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "grpo-countdown-async-20261214-133225Z-ba3ec6fa",
+   "grpo-countdown-async-20261214-165009Z-b016ba9a"
+  ]
+ },
+ {
+  "dir": "experiments/countdown_35b/sc",
+  "table": "countdown_35b",
+  "method": "SC",
+  "experiment": "qwen36-35b-std-fp4-3200u-sc-r3",
+  "image": "YOUR_NAMESPACE/nvpt_2602_v9:safe",
+  "image_digest": "sha256:f9ec2e803a69de70680cea775282e0e94019caf5d669c65d14175ed897fd39f7",
+  "packaged_data": false,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "sc-countdown-async-20261214-112133Z-45540a4a"
+  ]
+ },
+ {
+  "dir": "experiments/countdown_35b/tis-sc",
+  "table": "countdown_35b",
+  "method": "TIS-SC",
+  "experiment": "qwen36-35b-std-fp4-3200u-tis-sc-r3",
+  "image": "YOUR_NAMESPACE/nvpt_2602_v9:safe",
+  "image_digest": "sha256:f9ec2e803a69de70680cea775282e0e94019caf5d669c65d14175ed897fd39f7",
+  "packaged_data": false,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "tis-sc-countdown-async-20261214-113218Z-df4919f9"
+  ]
+ },
+ {
+  "dir": "experiments/countdown_35b/gspo",
+  "table": "countdown_35b",
+  "method": "GSPO",
+  "experiment": "qwen36-35b-std-fp4-3200u-gspo-r3",
+  "image": "YOUR_NAMESPACE/nvpt_2602_v9:safe",
+  "image_digest": "sha256:f9ec2e803a69de70680cea775282e0e94019caf5d669c65d14175ed897fd39f7",
+  "packaged_data": false,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "retry_001/std_log_process_0.txt",
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "gspo-countdown-async-20261214-115731Z-734c94da",
+   "gspo-countdown-async-20261214-231907Z-116eaa80"
+  ]
+ },
+ {
+  "dir": "experiments/countdown_35b/bpo",
+  "table": "countdown_35b",
+  "method": "BPO",
+  "experiment": "qwen36-35b-std-fp4-3200u-bpo-paper-r3",
+  "image": "YOUR_NAMESPACE/nvpt_2602_v9:safe",
+  "image_digest": "sha256:f9ec2e803a69de70680cea775282e0e94019caf5d669c65d14175ed897fd39f7",
+  "packaged_data": false,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "retry_001/std_log_process_0.txt",
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "bpo-paper-countdown-async-20261214-110509Z-9c42e05f",
+   "bpo-paper-countdown-async-20261214-122111Z-bcb674bd"
+  ]
+ },
+ {
+  "dir": "experiments/countdown_35b/npo",
+  "table": "countdown_35b",
+  "method": "NPO",
+  "experiment": "qwen36-35b-std-fp4-3200u-npo-noeta-a90",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": false,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "retry_001/std_log_process_0.txt",
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "npo-countdown-async-20261218-123240Z-9f364ac6",
+   "npo-countdown-async-20261218-205129Z-4f5ad5d1"
+  ]
+ },
+ {
+  "dir": "experiments/countdown_35b/grpo-norecomp",
+  "table": "countdown_35b",
+  "method": "GRPO-norecomp",
+  "experiment": "qwen36-35b-std-fp4-3200u-grpo-no-recompute-1221",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": false,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "retry_001/std_log_process_0.txt",
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "grpo-no-recompute-countdown-async-aml-d953eb60f946dc1f521b62fc"
+  ]
+ },
+ {
+  "dir": "experiments/agentic_35b/grpo",
+  "table": "agentic_35b",
+  "method": "GRPO",
+  "experiment": "qwen36-35b-agentic4k-3200u-grpo-1219-r2",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": false,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "grpo-agentic-async-20261219-101808Z-3626fd14"
+  ]
+ },
+ {
+  "dir": "experiments/agentic_35b/sc",
+  "table": "agentic_35b",
+  "method": "SC",
+  "experiment": "qwen36-35b-agentic4k-3200u-sc-1219-r6",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": false,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "sc-agentic-async-aml-af55568877d04e2f9ad6364c"
+  ]
+ },
+ {
+  "dir": "experiments/agentic_35b/tis-sc",
+  "table": "agentic_35b",
+  "method": "TIS-SC",
+  "experiment": "qwen36-35b-agentic4k-3200u-tis-sc-1219-r2",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": false,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "retry_001/std_log_process_0.txt",
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "tis-sc-agentic-async-aml-9116ac760f33657c0fc03132"
+  ]
+ },
+ {
+  "dir": "experiments/agentic_35b/gspo",
+  "table": "agentic_35b",
+  "method": "GSPO",
+  "experiment": "qwen36-35b-agentic4k-3200u-gspo-1219-r2",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": false,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "gspo-agentic-async-20261220-080334Z-4e7f34d9"
+  ]
+ },
+ {
+  "dir": "experiments/agentic_35b/bpo",
+  "table": "agentic_35b",
+  "method": "BPO",
+  "experiment": "qwen36-35b-agentic4k-3200u-bpo-paper-1219",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": false,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "bpo-paper-agentic-async-20261219-034053Z-a391c447"
+  ]
+ },
+ {
+  "dir": "experiments/agentic_35b/npo",
+  "table": "agentic_35b",
+  "method": "NPO",
+  "experiment": "qwen36-35b-agentic4k-3200u-npo-noeta-1219-r3-t5120",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": false,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "npo-agentic-async-20261219-195848Z-f8230a24"
+  ]
+ },
+ {
+  "dir": "experiments/aime_35b/grpo",
+  "table": "aime_35b",
+  "method": "GRPO",
+  "experiment": "qwen36-35b-dapo-aime-4k-1600u-grpo-1220-r2",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": true,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "grpo-dapo-aime-async-aml-e67c57f5e0347dc88e3721be"
+  ]
+ },
+ {
+  "dir": "experiments/aime_35b/sc",
+  "table": "aime_35b",
+  "method": "SC",
+  "experiment": "qwen36-35b-dapo-aime-4k-1600u-sc-1220-r2",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": true,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "retry_001/std_log_process_0.txt",
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "sc-dapo-aime-async-aml-fa242b469600b94ab2e08c8f"
+  ]
+ },
+ {
+  "dir": "experiments/aime_35b/tis-sc",
+  "table": "aime_35b",
+  "method": "TIS-SC",
+  "experiment": "qwen36-35b-dapo-aime-4k-1600u-tis-sc-1220-r2",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": true,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "tis-sc-dapo-aime-async-aml-eda45ce7cd3494b0e24df74a"
+  ]
+ },
+ {
+  "dir": "experiments/aime_35b/gspo",
+  "table": "aime_35b",
+  "method": "GSPO",
+  "experiment": "qwen36-35b-dapo-aime-4k-1600u-gspo-1220-r2",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": true,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "gspo-dapo-aime-async-aml-425e5c1da24ee3d2ea44473e"
+  ]
+ },
+ {
+  "dir": "experiments/aime_35b/bpo",
+  "table": "aime_35b",
+  "method": "BPO",
+  "experiment": "qwen36-35b-dapo-aime-4k-1600u-bpo-paper-1220-r3",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": true,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "bpo-paper-dapo-aime-async-aml-09fad44ab98d56696d4f1ac4"
+  ]
+ },
+ {
+  "dir": "experiments/aime_35b/npo",
+  "table": "aime_35b",
+  "method": "NPO",
+  "experiment": "JOB_ID",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": true,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "npo-dapo-aime-async-aml-269f09fe8e7ef28935bb0571"
+  ]
+ },
+ {
+  "dir": "experiments/aime_35b/grpo-norecomp",
+  "table": "aime_35b",
+  "method": "GRPO-norecomp",
+  "experiment": "qwen36-35b-dapo-aime-4k-1600u-grpo-no-recompute-1221",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": true,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "grpo-no-recompute-dapo-aime-async-aml-bb8c7b223375893e1a14a836"
+  ]
+ },
+ {
+  "dir": "experiments/aime_35b/gspo-norecomp",
+  "table": "aime_35b",
+  "method": "GSPO-norecomp",
+  "experiment": "qwen36-35b-dapo-aime-4k-1600u-gspo-no-recompute-1222",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": true,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "gspo-dapo-aime-async-aml-38ef038272f333230a3d8851"
+  ]
+ },
+ {
+  "dir": "experiments/ablation_2b/npo-b0.99-a0.90",
+  "table": "ablation_2b",
+  "method": "NPO b0.99 a0.90",
+  "experiment": "qwen35-2b-mini-anchor-noeta-a90-b99-r1",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": false,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "retry_001/std_log_process_0.txt",
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "npo-countdown-async-aml-bd1b60bc3d32412a37bdbfbd"
+  ]
+ },
+ {
+  "dir": "experiments/ablation_2b/npo-b0.96-a0.90",
+  "table": "ablation_2b",
+  "method": "b0.96 a0.90",
+  "experiment": "qwen35-2b-mini-anchor-noeta-a90-b96-r2",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": false,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "retry_001/std_log_process_0.txt",
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "npo-countdown-async-aml-2ee0727051d6fee58c8a16f7"
+  ]
+ },
+ {
+  "dir": "experiments/ablation_2b/npo-b0.999-a0.90",
+  "table": "ablation_2b",
+  "method": "b0.999 a0.90",
+  "experiment": "qwen35-2b-mini-anchor-noeta-a90-b999-r1",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": false,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "retry_001/std_log_process_0.txt",
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "npo-countdown-async-aml-062832de26f25e6c58602e1d"
+  ]
+ },
+ {
+  "dir": "experiments/ablation_2b/npo-b0.99-a0.50",
+  "table": "ablation_2b",
+  "method": "b0.99 a0.50",
+  "experiment": "qwen35-2b-mini-anchor-noeta-a50-b99-r1",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": false,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "retry_001/std_log_process_0.txt",
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "npo-countdown-async-aml-d7196df0c22bb03102771a53"
+  ]
+ },
+ {
+  "dir": "experiments/ablation_2b/npo-b0.99-a0.99",
+  "table": "ablation_2b",
+  "method": "b0.99 a0.99",
+  "experiment": "qwen35-2b-mini-anchor-noeta-a99-b99-r2",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": false,
+  "unified_env": {},
+  "platform_attempt_logs": [
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "npo-countdown-async-aml-f2518408db48b6978ca8bbb0"
+  ]
+ },
+ {
+  "dir": "experiments/agentic_2b/grpo",
+  "table": "agentic_2b",
+  "method": "GRPO",
+  "experiment": "qwen35-2b-agentic-nothink-fp4-640u-grpo",
+  "image": "YOUR_NAMESPACE/nvpt_2602_v9:safe",
+  "image_digest": "sha256:f9ec2e803a69de70680cea775282e0e94019caf5d669c65d14175ed897fd39f7",
+  "packaged_data": false,
+  "unified_env": {
+   "ROLLOUT_MAX_NUM_BATCHED_TOKENS": "32768"
+  },
+  "platform_attempt_logs": [
+   "retry_001/std_log_process_0.txt",
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "grpo-agentic-async-20261216-084207Z-fe062fc6",
+   "grpo-agentic-async-20261216-093533Z-461b346b"
+  ]
+ },
+ {
+  "dir": "experiments/agentic_2b/sc",
+  "table": "agentic_2b",
+  "method": "SC",
+  "experiment": "qwen35-2b-agentic-nothink-fp4-640u-sc",
+  "image": "YOUR_NAMESPACE/nvpt_2602_v9:safe",
+  "image_digest": "sha256:f9ec2e803a69de70680cea775282e0e94019caf5d669c65d14175ed897fd39f7",
+  "packaged_data": false,
+  "unified_env": {
+   "ROLLOUT_MAX_NUM_BATCHED_TOKENS": "32768"
+  },
+  "platform_attempt_logs": [
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "sc-agentic-async-20261216-084935Z-d50993e2"
+  ]
+ },
+ {
+  "dir": "experiments/agentic_2b/tis-sc",
+  "table": "agentic_2b",
+  "method": "TIS-SC",
+  "experiment": "qwen35-2b-agentic-nothink-fp4-640u-tis-sc",
+  "image": "YOUR_NAMESPACE/nvpt_2602_v9:safe",
+  "image_digest": "sha256:f9ec2e803a69de70680cea775282e0e94019caf5d669c65d14175ed897fd39f7",
+  "packaged_data": false,
+  "unified_env": {
+   "ROLLOUT_MAX_NUM_BATCHED_TOKENS": "32768"
+  },
+  "platform_attempt_logs": [
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "tis-sc-agentic-async-20261216-083508Z-476a291e"
+  ]
+ },
+ {
+  "dir": "experiments/agentic_2b/gspo",
+  "table": "agentic_2b",
+  "method": "GSPO",
+  "experiment": "qwen35-2b-agentic-nothink-fp4-640u-gspo",
+  "image": "YOUR_NAMESPACE/nvpt_2602_v9:safe",
+  "image_digest": "sha256:f9ec2e803a69de70680cea775282e0e94019caf5d669c65d14175ed897fd39f7",
+  "packaged_data": false,
+  "unified_env": {
+   "ROLLOUT_MAX_NUM_BATCHED_TOKENS": "32768"
+  },
+  "platform_attempt_logs": [
+   "retry_001/std_log_process_0.txt",
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "gspo-agentic-async-20261216-105604Z-9d8fc221"
+  ]
+ },
+ {
+  "dir": "experiments/agentic_2b/bpo",
+  "table": "agentic_2b",
+  "method": "BPO",
+  "experiment": "qwen35-2b-agentic-nothink-fp4-640u-bpo-paper-r2",
+  "image": "YOUR_NAMESPACE/nvpt_2602_v9:safe",
+  "image_digest": "sha256:f9ec2e803a69de70680cea775282e0e94019caf5d669c65d14175ed897fd39f7",
+  "packaged_data": false,
+  "unified_env": {
+   "ROLLOUT_MAX_NUM_BATCHED_TOKENS": "32768"
+  },
+  "platform_attempt_logs": [
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "bpo-paper-agentic-async-20261216-124929Z-e570095a"
+  ]
+ },
+ {
+  "dir": "experiments/agentic_2b/npo",
+  "table": "agentic_2b",
+  "method": "NPO",
+  "experiment": "qwen35-2b-agentic-nothink-fp4-640u-npo-noeta-a90",
+  "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+  "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+  "packaged_data": false,
+  "unified_env": {
+   "ROLLOUT_MAX_NUM_BATCHED_TOKENS": "32768"
+  },
+  "platform_attempt_logs": [
+   "std_log_process_0.txt"
+  ],
+  "training_runs": [
+   "npo-agentic-async-20261218-105057Z-3eda892e"
+  ]
+ }
+]

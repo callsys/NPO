@@ -1,0 +1,567 @@
+User code starts running at Sat Dec 19 03:36:51 UTC 2026
+Filesystem      1K-blocks       Used  Available Use% Mounted on
+overlay        7440198584 1286025636 5779132948  19% /
+tmpfs               65536          0      65536   0% /dev
+/dev/md0       7440198584 1286025636 5779132948  19% /scratch
+shm             878182400          4  878182396   1% /dev/shm
+/dev/root      1039020000  653792844  385210772  63% /usr/bin/nvidia-smi
+tmpfs           371558636      12792  371545844   1% /run/nvidia-fabricmanager/socket
+tmpfs          1836771472         12 1836771460   1% /run/secrets/kubernetes.io/serviceaccount
+tmpfs                   4          4          0 100% /run/nvidia-ctk-hook/cf409a2a-dac5-5534-35da-bd22cf14766f
+tmpfs                   4          0          4   0% /proc/acpi
+blobfuse2      2818572288          4 2818572284   1% /scratch/AzureBlobStorage_CODE/scratch/workspaceblobstore
+Sat Dec 19 03:36:52 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 580.178.04             Driver Version: 580.178.04     CUDA Version: 13.5     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA A100-SXM4-80GB          On  |   00000001:00:00.0 Off |                    0 |
+| N/A   25C    P0             63W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   1  NVIDIA A100-SXM4-80GB          On  |   00000002:00:00.0 Off |                    0 |
+| N/A   25C    P0             62W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   2  NVIDIA A100-SXM4-80GB          On  |   00000003:00:00.0 Off |                    0 |
+| N/A   25C    P0             62W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   3  NVIDIA A100-SXM4-80GB          On  |   00000004:00:00.0 Off |                    0 |
+| N/A   25C    P0             63W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   4  NVIDIA A100-SXM4-80GB          On  |   0000000B:00:00.0 Off |                    0 |
+| N/A   25C    P0             65W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   5  NVIDIA A100-SXM4-80GB          On  |   0000000C:00:00.0 Off |                    0 |
+| N/A   25C    P0             65W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   6  NVIDIA A100-SXM4-80GB          On  |   0000000D:00:00.0 Off |                    0 |
+| N/A   25C    P0             64W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   7  NVIDIA A100-SXM4-80GB          On  |   0000000E:00:00.0 Off |                    0 |
+| N/A   27C    P0             66W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+amlt-code-runner - WARNING - Environment variable 'NCCL_SOCKET_IFNAME' already set to '=eth0', not changing to '^docker0,lo'
+amlt-code-runner - WARNING - Installing amlt runtime dependencies: ['wrapt'] into /tmp/amlt-user-base
+Code is in /tmp/amlt-code-download.
+downloading uv 0.14.0 x86_64-unknown-linux-gnu
+installing to /scratch/verl-rl/src/tools
+  uv
+  uvx
+everything's installed!
+Downloading cpython-3.12.16-linux-x86_64-gnu (download) (29.6MiB)
+ Downloaded cpython-3.12.16-linux-x86_64-gnu (download)
+Installed Python 3.12.16 in 700ms
+ + cpython-3.12.16-linux-x86_64-gnu (python3.12)
+warning: `/home/aiscuser/.local/bin` is not on your PATH
+  hint: To use installed Python executables, run `export PATH="/home/aiscuser/.local/bin:$PATH"` or `uv python update-shell`
+Using CPython 3.12.16
+Creating virtual environment at: .venv
+Activate with: source .venv/bin/activate
+Resolved 255 packages in 1.67s
+Downloading nvidia-nvshmem-cu13 (57.6MiB)
+Downloading nvidia-curand (56.8MiB)
+Downloading llvmlite (53.7MiB)
+Downloading z3-solver (27.9MiB)
+Downloading numpy (15.8MiB)
+Downloading pandas (10.5MiB)
+Downloading nvidia-cuda-cupti (10.2MiB)
+Downloading pycountry (7.7MiB)
+Downloading grpcio (7.0MiB)
+Downloading cuda-core (6.9MiB)
+Downloading pillow (6.8MiB)
+Downloading tensorboard-data-server (6.3MiB)
+Downloading sympy (6.0MiB)
+Downloading virtualenv (5.2MiB)
+Downloading cryptography (4.7MiB)
+Downloading uvloop (4.3MiB)
+Downloading transformers (10.5MiB)
+Downloading cuda-bindings (8.0MiB)
+Downloading tensorboard (5.3MiB)
+Downloading nvidia-cutlass-dsl-libs-cu13 (75.1MiB)
+Downloading nvidia-cusparselt-cu13 (162.0MiB)
+Downloading wandb (19.4MiB)
+Downloading opencv-python-headless (60.8MiB)
+Downloading nvidia-nvjitlink (38.8MiB)
+Downloading nvidia-cusparse (139.2MiB)
+Downloading torch (506.1MiB)
+Downloading nvidia-cufft (204.2MiB)
+Downloading ray (75.6MiB)
+Downloading nvidia-cuda-nvrtc (86.0MiB)
+Downloading nvidia-cusolver (191.6MiB)
+Downloading nvidia-cublas (403.5MiB)
+Downloading pyarrow (47.8MiB)
+Downloading triton (179.5MiB)
+Downloading nvidia-cudnn-cu13 (349.1MiB)
+Downloading nvidia-cuda-tileiras (35.3MiB)
+Downloading vllm (266.3MiB)
+Downloading nvidia-nccl-cu13 (187.4MiB)
+Downloading nvidia-cuda-nvcc (42.0MiB)
+Downloading mistral-common (6.3MiB)
+Downloading tokenspeed-triton (90.7MiB)
+Downloading flashinfer-cubin (426.8MiB)
+Downloading torchvision (7.2MiB)
+Downloading cupy-cuda13x (66.6MiB)
+Downloading nvidia-cudnn-frontend (5.4MiB)
+Downloading xgrammar (42.8MiB)
+Downloading nvidia-cutlass-dsl-libs-base (71.1MiB)
+Downloading nvidia-nvvm (61.3MiB)
+Downloading flashinfer-python (13.3MiB)
+Downloading tilelang (43.3MiB)
+Downloading hf-xet (4.2MiB)
+ Downloaded uvloop
+Downloading nvidia-cuda-cccl (3.9MiB)
+ Downloaded hf-xet
+Downloading numba (3.6MiB)
+ Downloaded cryptography
+Downloading tokenizers (3.1MiB)
+ Downloaded virtualenv
+ Downloaded tensorboard
+Downloading anthropic (3.1MiB)
+ Downloaded nvidia-cudnn-frontend
+Downloading llguidance (2.9MiB)
+Downloading py-spy (2.8MiB)
+ Downloaded sympy
+Downloading openai-harmony (2.8MiB)
+ Downloaded tensorboard-data-server
+ Downloaded mistral-common
+Downloading openai (2.7MiB)
+Downloading fastsafetensors (2.6MiB)
+ Downloaded pillow
+Downloading outlines-core (2.2MiB)
+ Downloaded cuda-core
+Downloading apache-tvm-ffi (2.2MiB)
+ Downloaded grpcio
+Downloading pydantic-core (2.2MiB)
+ Downloaded torchvision
+Downloading nvidia-cuda-runtime (2.1MiB)
+ Downloaded pycountry
+Downloading networkx (2.0MiB)
+ Downloaded cuda-bindings
+ Downloaded tokenizers
+Downloading aiohttp (1.8MiB)
+ Downloaded numba
+Downloading torchaudio (1.7MiB)
+ Downloaded nvidia-cuda-cccl
+Downloading sentencepiece (1.6MiB)
+Downloading fla-core (1.3MiB)
+ Downloaded llguidance
+ Downloaded py-spy
+ Downloaded anthropic
+Downloading nvidia-cufile (1.2MiB)
+Downloading pygments (1.2MiB)
+Downloading tiktoken (1.1MiB)
+ Downloaded openai-harmony
+ Downloaded openai
+ Downloaded outlines-core
+ Downloaded fastsafetensors
+ Downloaded apache-tvm-ffi
+ Downloaded pydantic-core
+ Downloaded nvidia-cuda-runtime
+ Downloaded fla-core
+ Downloaded networkx
+ Downloaded nvidia-cufile
+ Downloaded pygments
+ Downloaded sentencepiece
+ Downloaded torchaudio
+ Downloaded tiktoken
+ Downloaded aiohttp
+ Downloaded nvidia-cuda-cupti
+ Downloaded transformers
+ Downloaded pandas
+   Building antlr4-python3-runtime==4.9.3
+ Downloaded flashinfer-python
+ Downloaded numpy
+      Built antlr4-python3-runtime==4.9.3
+ Downloaded wandb
+ Downloaded z3-solver
+ Downloaded nvidia-cuda-tileiras
+ Downloaded nvidia-nvjitlink
+ Downloaded nvidia-cuda-nvcc
+ Downloaded xgrammar
+ Downloaded tilelang
+ Downloaded pyarrow
+ Downloaded llvmlite
+ Downloaded nvidia-curand
+ Downloaded nvidia-nvshmem-cu13
+ Downloaded opencv-python-headless
+ Downloaded nvidia-nvvm
+ Downloaded cupy-cuda13x
+ Downloaded nvidia-cutlass-dsl-libs-base
+ Downloaded nvidia-cutlass-dsl-libs-cu13
+ Downloaded ray
+ Downloaded nvidia-cuda-nvrtc
+ Downloaded tokenspeed-triton
+ Downloaded nvidia-cusparse
+ Downloaded nvidia-cusparselt-cu13
+ Downloaded triton
+ Downloaded nvidia-nccl-cu13
+ Downloaded nvidia-cusolver
+ Downloaded nvidia-cufft
+ Downloaded vllm
+ Downloaded nvidia-cudnn-cu13
+ Downloaded nvidia-cublas
+ Downloaded torch
+ Downloaded flashinfer-cubin
+Prepared 254 packages in 21.96s
+Installed 255 packages in 1.19s
+ + absl-py==2.5.1
+ + accelerate==1.12.0
+ + agent-detector==2.0.0
+ + aiohappyeyeballs==2.7.1
+ + aiohttp==3.14.5
+ + aiohttp-cors==0.8.1
+ + aiosignal==1.4.0
+ + annotated-doc==0.0.7
+ + annotated-types==0.8.0
+ + anthropic==2.23.0
+ + antlr4-python3-runtime==4.9.3
+ + anyio==4.16.0
+ + apache-tvm-ffi==0.1.9
+ + astor==0.8.1
+ + attrs==26.1.0
+ + blake3==1.0.12
+ + cachetools==8.0.5
+ + cbor2==6.3.0
+ + certifi==2026.11.20
+ + cffi==2.1.1
+ + charset-normalizer==3.5.3
+ + click==8.5.1
+ + cloudpickle==3.1.3
+ + codetiming==1.4.0
+ + colorful==0.5.8
+ + compressed-tensors==0.17.0
+ + cryptography==51.0.1
+ + cuda-bindings==13.5.1
+ + cuda-core==1.3.1
+ + cuda-pathfinder==1.10.1
+ + cuda-python==13.5.1
+ + cuda-tile==1.3.0
+ + cuda-toolkit==13.0.2
+ + cupy-cuda13x==14.0.1
+ + cwevals==0.0.1b1
+ + datasets==5.0.0
+ + depyf==0.20.0
+ + detect-installer==0.2.1
+ + dill==0.4.1
+ + diskcache==5.6.3
+ + distlib==0.4.5
+ + distro==1.9.0
+ + dnspython==2.9.2
+ + docstring-parser==0.18.0
+ + einops==0.8.2
+ + email-validator==2.4.0
+ + fastapi==0.136.3
+ + fastapi-cli==0.0.34
+ + fastapi-cloud-cli==0.29.3
+ + fastar==0.12.0
+ + fastsafetensors==0.5.0
+ + filelock==4.7.0
+ + fla-core==0.6.1
+ + flash-linear-attention==0.6.1
+ + flashinfer-cubin==0.6.12
+ + flashinfer-python==0.6.12
+ + frozenlist==1.8.0
+ + fsspec==2026.4.0
+ + google-api-core==2.46.2
+ + google-auth==2.63.7
+ + googleapis-common-protos==1.76.0
+ + grpcio==1.86.1
+ + h11==0.16.0
+ + hf-xet==1.8.2
+ + httpcore==1.0.9
+ + httpcore2==2.18.1
+ + httptools==0.9.0
+ + httpx==0.29.0
+ + httpx2==2.18.1
+ + huggingface-hub==1.33.0
+ + humming-kernels==0.1.6
+ + hydra-core==1.3.8
+ + idna==3.22
+ + ijson==3.6.0
+ + importlib-metadata==10.2.0
+ + iniconfig==2.3.1
+ + interegular==0.3.3
+ + jinja2==3.1.6
+ + jiter==0.21.0
+ + jmespath==1.1.0
+ + jsonschema==4.26.0
+ + jsonschema-specifications==2025.9.1
+ + lark==1.2.2
+ + latex2sympy2-extended==1.11.0
+ + lazy-importer==0.1.0
+ + liger-kernel==0.8.1
+ + llguidance==1.7.6
+ + llvmlite==0.47.0
+ + lm-format-enforcer==0.11.3
+ + loguru==0.8.0
+ + markdown==3.11.4
+ + markdown-it-py==4.4.0
+ + markupsafe==3.0.4
+ + math-verify==0.9.0
+ + mcp==2.4.0
+ + mcp-types==2.4.0
+ + mdurl==0.1.2
+ + mistral-common==1.13.1
+ + ml-dtypes==0.6.0
+ + model-hosting-container-standards==0.1.17
+ + mpmath==1.3.0
+ + msgpack==1.2.4
+ + msgspec==0.23.0
+ + multidict==7.3.0
+ + multiprocess==0.70.19
+ + networkx==3.7
+ + ninja==1.13.2
+ + numba==0.65.0
+ + numpy==2.3.5
+ + nvidia-cublas==13.1.0.3
+ + nvidia-cuda-cccl==13.3.5.0.6
+ + nvidia-cuda-crt==13.5.79
+ + nvidia-cuda-cupti==13.0.85
+ + nvidia-cuda-nvcc==13.2.86
+ + nvidia-cuda-nvrtc==13.0.88
+ + nvidia-cuda-runtime==13.0.96
+ + nvidia-cuda-tileiras==13.2.86
+ + nvidia-cudnn-cu13==9.19.0.56
+ + nvidia-cudnn-frontend==1.28.0
+ + nvidia-cufft==12.0.0.61
+ + nvidia-cufile==1.15.1.6
+ + nvidia-curand==10.4.0.35
+ + nvidia-cusolver==12.0.4.66
+ + nvidia-cusparse==12.6.3.3
+ + nvidia-cusparselt-cu13==0.8.0
+ + nvidia-cutlass-dsl==4.5.2
+ + nvidia-cutlass-dsl-libs-base==4.5.2
+ + nvidia-cutlass-dsl-libs-cu13==4.5.2
+ + nvidia-ml-py==13.620.70
+ + nvidia-nccl-cu13==2.28.9
+ + nvidia-nvjitlink==13.0.88
+ + nvidia-nvshmem-cu13==3.4.5
+ + nvidia-nvtx==13.0.85
+ + nvidia-nvvm==13.2.86
+ + omegaconf==2.3.1
+ + openai==3.74.1
+ + openai-harmony==0.0.8
+ + opencensus==0.11.4
+ + opencensus-context==0.1.3
+ + opencv-python-headless==5.1.0.95
+ + opentelemetry-api==1.46.2
+ + opentelemetry-exporter-http-transport==0.67b2
+ + opentelemetry-exporter-otlp==1.46.2
+ + opentelemetry-exporter-otlp-common==0.67b2
+ + opentelemetry-exporter-otlp-proto-common==1.46.2
+ + opentelemetry-exporter-otlp-proto-grpc==1.46.2
+ + opentelemetry-exporter-otlp-proto-http==1.46.2
+ + opentelemetry-exporter-prometheus==0.67b2
+ + opentelemetry-proto==1.46.2
+ + opentelemetry-sdk==1.46.2
+ + opentelemetry-semantic-conventions==0.67b2
+ + opentelemetry-semantic-conventions-ai==0.5.1
+ + orjson==3.13.0
+ + outlines-core==0.2.14
+ + packaging==25.0
+ + pandas==3.0.5
+ + partial-json-parser==0.2.1.1.post7
+ + peft==0.19.1
+ + pillow==13.0.0
+ + platformdirs==4.16.0
+ + pluggy==1.7.0
+ + prometheus-client==0.27.0
+ + prometheus-fastapi-instrumentator==8.1.1
+ + propcache==0.5.4
+ + proto-plus==1.29.0
+ + protobuf==7.37.1
+ + psutil==7.2.2
+ + py-cpuinfo==9.0.0
+ + py-spy==0.4.4
+ + pyarrow==25.0.0
+ + pyasn1==0.6.5
+ + pyasn1-modules==0.4.2
+ + pybase64==1.5.3
+ + pybind11==3.1.0
+ + pycountry==26.2.16
+ + pycparser==3.12
+ + pydantic==2.14.4
+ + pydantic-core==2.50.5
+ + pydantic-extra-types==2.11.1
+ + pydantic-settings==2.16.4
+ + pyelftools==0.33
+ + pygments==2.21.0
+ + pyjwt==2.15.1
+ + pylatexenc==2.11
+ + pynvml==13.0.1
+ + pytest==9.2.0
+ + pytest-asyncio==1.5.0
+ + python-dateutil==4.0.0
+ + python-discovery==1.9.15
+ + python-dotenv==1.2.4
+ + python-json-logger==4.2.0
+ + python-multipart==0.0.37
+ + pyvers==0.1.0
+ + pyyaml==6.0.5
+ + pyzmq==27.3.0
+ + quack-kernels==0.5.0
+ + ray==2.60.0
+ + referencing==0.37.0
+ + regex==2026.12.19
+ + requests==2.34.2
+ + rich==15.0.0
+ + rich-toolkit==0.20.6
+ + rignore==0.8.1
+ + rpds-py==2026.9.1
+ + safetensors==0.8.0
+ + sentencepiece==0.2.3
+ + sentry-sdk==3.1.0
+ + setproctitle==1.3.8
+ + setuptools==84.2.1
+ + shellingham==1.5.4
+ + six==1.17.0
+ + smart-open==10.0.5
+ + sniffio==1.3.1
+ + sse-starlette==4.0.1
+ + starlette==1.11.1
+ + supervisor==4.3.0
+ + sympy==1.14.0
+ + tabulate==0.10.0
+ + tensorboard==2.22.0
+ + tensorboard-data-server==0.7.2
+ + tensordict==0.10.0
+ + tiktoken==0.14.0
+ + tilelang==0.1.9
+ + tokenizers==0.22.2
+ + tokenspeed-mla==0.1.2
+ + tokenspeed-triton==3.9.10.post20261216
+ + torch==2.11.0
+ + torch-c-dlpack-ext==0.1.5
+ + torchaudio==2.11.0
+ + torchdata==0.11.0
+ + torchvision==0.26.0
+ + tqdm==4.70.2
+ + transferqueue==0.1.11
+ + transformers==5.10.4
+ + triton==3.6.0
+ + truststore==0.10.5
+ + typer==0.29.5
+ + typing-extensions==4.16.0
+ + typing-inspection==0.4.5
+ + tzdata==2026.6
+ + urllib3==2.8.1
+ + uvicorn==0.58.0
+ + uvloop==0.24.0
+ + virtualenv==21.14.5
+ + vllm==0.24.0
+ + wandb==0.31.0
+ + watchfiles==1.3.0
+ + websockets==17.4
+ + werkzeug==3.1.9
+ + wrapt==2.5.2
+ + xgrammar==0.2.3
+ + xxhash==4.1.0
+ + yarl==1.25.1
+ + z3-solver==4.15.4.0
+ + zipp==4.1.2
+Resolved 1 package in 3.12s
+Downloading flash-attn (231.3MiB)
+ Downloaded flash-attn
+Prepared 1 package in 2.68s
+Installed 1 package in 3ms
+ + flash-attn==2.8.3 (from https://github.com/verl-project/verl-wheelhouse/releases/download/flash-attention-v2.8.3-py3.12-torch2.11.0/flash_attn-2.8.3-cp312-cp312-linux_x86_64.whl#sha256=578253f946f93be01b31c89f02d6ab8d7d9d52c3d6130e9fef4ade1d8b750b4c)
+Resolved 1 package in 813ms
+   Building verl @ file:///scratch/verl-rl/src
+      Built verl @ file:///scratch/verl-rl/src
+Prepared 1 package in 279ms
+Installed 1 package in 1ms
+ + verl==0.10.0.dev0 (from file:///scratch/verl-rl/src)
+Resolved 59 packages in 253ms
+   Building fast-downward-textworld==20.6.4
+   Building jericho==4.1.0
+Downloading spacy (7.1MiB)
+Downloading blis (13.6MiB)
+Downloading srsly (1.2MiB)
+Downloading textworld (4.2MiB)
+Downloading rapidfuzz (3.0MiB)
+Downloading thinc (4.1MiB)
+ Downloaded srsly
+ Downloaded rapidfuzz
+ Downloaded thinc
+ Downloaded textworld
+ Downloaded spacy
+ Downloaded blis
+      Built fast-downward-textworld==20.6.4
+      Built jericho==4.1.0
+Prepared 27 packages in 15.52s
+Installed 27 packages in 29ms
+ + alfworld==0.4.2
+ + blis==1.3.4
+ + catalogue==2.0.10
+ + cloudpathlib==0.26.0
+ + confection==1.3.4
+ + cymem==2.0.16
+ + fast-downward-textworld==20.6.4
+ + hashids==1.3.1
+ + jericho==4.1.0
+ + mementos==1.3.1
+ + more-itertools==11.2.1
+ + murmurhash==1.0.16
+ + preshed==3.0.16
+ + prompt-toolkit==3.0.53
+ + rapidfuzz==3.14.7
+ + spacy==3.8.21
+ + spacy-legacy==3.0.12
+ + spacy-loggers==1.0.5
+ + srsly==2.5.6
+ + tatsu==5.8.3
+ + termcolor==3.4.0
+ + textworld==1.8.0
+ + thefuzz==0.22.1
+ + thinc==10.0.0
+ + wasabi==1.1.3
+ + wcwidth==0.9.6
+ + weasel==1.1.0
+/scratch/verl-rl/src/.venv/lib/python3.12/site-packages/torch/cuda/__init__.py:61: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+  import pynvml  # type: ignore[import]
+Fetching 40 files:   0%|          | 0/40 [00:00<?, ?it/s]Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Fetching 40 files:   5%|▌         | 2/40 [00:00<00:02, 16.58it/s]Fetching 40 files:  20%|██        | 8/40 [00:00<00:00, 35.73it/s]Fetching 40 files:  30%|███       | 12/40 [00:17<00:51,  1.86s/it]Fetching 40 files:  32%|███▎      | 13/40 [00:20<00:55,  2.04s/it]Fetching 40 files:  38%|███▊      | 15/40 [00:25<00:54,  2.16s/it]Fetching 40 files:  42%|████▎     | 17/40 [00:26<00:40,  1.76s/it]Fetching 40 files:  45%|████▌     | 18/40 [00:29<00:41,  1.89s/it]Fetching 40 files:  50%|█████     | 20/40 [00:31<00:32,  1.61s/it]Fetching 40 files:  52%|█████▎    | 21/40 [00:33<00:33,  1.76s/it]Fetching 40 files:  55%|█████▌    | 22/40 [00:36<00:35,  1.97s/it]Fetching 40 files:  57%|█████▊    | 23/40 [00:39<00:36,  2.16s/it]Fetching 40 files:  60%|██████    | 24/40 [00:43<00:43,  2.72s/it]Fetching 40 files:  62%|██████▎   | 25/40 [00:43<00:30,  2.04s/it]Fetching 40 files:  65%|██████▌   | 26/40 [00:47<00:35,  2.55s/it]Fetching 40 files:  68%|██████▊   | 27/40 [00:51<00:35,  2.77s/it]Fetching 40 files:  72%|███████▎  | 29/40 [00:54<00:24,  2.23s/it]Fetching 40 files:  75%|███████▌  | 30/40 [01:00<00:31,  3.14s/it]Fetching 40 files:  78%|███████▊  | 31/40 [01:00<00:22,  2.46s/it]Fetching 40 files:  80%|████████  | 32/40 [01:00<00:14,  1.84s/it]Fetching 40 files:  85%|████████▌ | 34/40 [01:01<00:06,  1.10s/it]Fetching 40 files:  90%|█████████ | 36/40 [01:01<00:02,  1.43it/s]Fetching 40 files:  92%|█████████▎| 37/40 [01:01<00:01,  1.74it/s]Fetching 40 files:  95%|█████████▌| 38/40 [01:01<00:00,  2.05it/s]Fetching 40 files:  98%|█████████▊| 39/40 [01:03<00:00,  1.17it/s]Fetching 40 files: 100%|██████████| 40/40 [01:05<00:00,  1.03s/it]Fetching 40 files: 100%|██████████| 40/40 [01:05<00:00,  1.63s/it]
+Downloading json_2.1.1_json.zip:   0%|          | 0.00/72.0M [00:00<?, ?B/s]Downloading json_2.1.1_json.zip:  13%|█▎        | 9.24M/72.0M [00:00<00:00, 92.4MB/s]Downloading json_2.1.1_json.zip:  29%|██▉       | 20.7M/72.0M [00:00<00:00, 106MB/s] Downloading json_2.1.1_json.zip:  45%|████▍     | 32.1M/72.0M [00:00<00:00, 109MB/s]Downloading json_2.1.1_json.zip:  61%|██████    | 43.8M/72.0M [00:00<00:00, 112MB/s]Downloading json_2.1.1_json.zip:  78%|███████▊  | 56.3M/72.0M [00:00<00:00, 117MB/s]Downloading json_2.1.1_json.zip:  95%|█████████▌| 68.5M/72.0M [00:00<00:00, 119MB/s]Downloading json_2.1.1_json.zip: 100%|██████████| 72.0M/72.0M [00:00<00:00, 99.2MB/s]
+Extracting json_2.1.1_json.zip:   0%|          | 0/7302 [00:00<?, ?it/s]Extracting json_2.1.1_json.zip:   2%|▏         | 165/7302 [00:00<00:04, 1645.46it/s]Extracting json_2.1.1_json.zip:   5%|▌         | 387/7302 [00:00<00:03, 1981.76it/s]Extracting json_2.1.1_json.zip:   9%|▉         | 671/7302 [00:00<00:02, 2368.89it/s]Extracting json_2.1.1_json.zip:  12%|█▏        | 908/7302 [00:00<00:02, 2202.28it/s]Extracting json_2.1.1_json.zip:  15%|█▌        | 1130/7302 [00:00<00:03, 1969.91it/s]Extracting json_2.1.1_json.zip:  18%|█▊        | 1332/7302 [00:00<00:03, 1902.90it/s]Extracting json_2.1.1_json.zip:  21%|██        | 1525/7302 [00:00<00:03, 1845.67it/s]Extracting json_2.1.1_json.zip:  23%|██▎       | 1712/7302 [00:00<00:03, 1829.83it/s]Extracting json_2.1.1_json.zip:  26%|██▌       | 1896/7302 [00:01<00:03, 1760.38it/s]Extracting json_2.1.1_json.zip:  28%|██▊       | 2073/7302 [00:01<00:02, 1761.63it/s]Extracting json_2.1.1_json.zip:  31%|███       | 2250/7302 [00:01<00:02, 1710.00it/s]Extracting json_2.1.1_json.zip:  33%|███▎      | 2422/7302 [00:01<00:02, 1708.32it/s]Extracting json_2.1.1_json.zip:  36%|███▌      | 2594/7302 [00:01<00:02, 1681.75it/s]Extracting json_2.1.1_json.zip:  38%|███▊      | 2774/7302 [00:01<00:02, 1713.81it/s]Extracting json_2.1.1_json.zip:  40%|████      | 2946/7302 [00:01<00:02, 1702.19it/s]Extracting json_2.1.1_json.zip:  43%|████▎     | 3135/7302 [00:01<00:02, 1756.20it/s]Extracting json_2.1.1_json.zip:  45%|████▌     | 3311/7302 [00:01<00:02, 1755.09it/s]Extracting json_2.1.1_json.zip:  48%|████▊     | 3487/7302 [00:01<00:02, 1741.16it/s]Extracting json_2.1.1_json.zip:  50%|█████     | 3662/7302 [00:02<00:02, 1734.27it/s]Extracting json_2.1.1_json.zip:  53%|█████▎    | 3851/7302 [00:02<00:01, 1778.52it/s]Extracting json_2.1.1_json.zip:  55%|█████▌    | 4029/7302 [00:02<00:01, 1750.67it/s]Extracting json_2.1.1_json.zip:  58%|█████▊    | 4205/7302 [00:02<00:01, 1740.15it/s]Extracting json_2.1.1_json.zip:  60%|██████    | 4394/7302 [00:02<00:01, 1782.07it/s]Extracting json_2.1.1_json.zip:  63%|██████▎   | 4573/7302 [00:02<00:01, 1758.49it/s]Extracting json_2.1.1_json.zip:  65%|██████▌   | 4757/7302 [00:02<00:01, 1779.32it/s]Extracting json_2.1.1_json.zip:  68%|██████▊   | 4951/7302 [00:02<00:01, 1821.87it/s]Extracting json_2.1.1_json.zip:  70%|███████   | 5134/7302 [00:02<00:01, 1754.85it/s]Extracting json_2.1.1_json.zip:  73%|███████▎  | 5311/7302 [00:02<00:01, 1718.59it/s]Extracting json_2.1.1_json.zip:  75%|███████▌  | 5484/7302 [00:03<00:01, 1709.44it/s]Extracting json_2.1.1_json.zip:  77%|███████▋  | 5656/7302 [00:03<00:00, 1683.01it/s]Extracting json_2.1.1_json.zip:  80%|███████▉  | 5826/7302 [00:03<00:00, 1687.08it/s]Extracting json_2.1.1_json.zip:  82%|████████▏ | 6017/7302 [00:03<00:00, 1751.64it/s]Extracting json_2.1.1_json.zip:  85%|████████▍ | 6193/7302 [00:03<00:00, 1740.36it/s]Extracting json_2.1.1_json.zip:  87%|████████▋ | 6370/7302 [00:03<00:00, 1747.22it/s]Extracting json_2.1.1_json.zip:  90%|████████▉ | 6545/7302 [00:03<00:00, 1709.92it/s]Extracting json_2.1.1_json.zip:  92%|█████████▏| 6725/7302 [00:03<00:00, 1735.32it/s]Extracting json_2.1.1_json.zip:  95%|█████████▍| 6901/7302 [00:03<00:00, 1741.24it/s]Extracting json_2.1.1_json.zip:  97%|█████████▋| 7076/7302 [00:03<00:00, 1695.02it/s]Extracting json_2.1.1_json.zip:  99%|█████████▉| 7253/7302 [00:04<00:00, 1713.77it/s]Extracting json_2.1.1_json.zip: 100%|██████████| 7302/7302 [00:04<00:00, 1771.34it/s]
+Downloading json_2.1.1_pddl.zip:   0%|          | 0.00/34.9M [00:00<?, ?B/s]Downloading json_2.1.1_pddl.zip:  27%|██▋       | 9.57M/34.9M [00:00<00:00, 95.7MB/s]Downloading json_2.1.1_pddl.zip:  60%|██████    | 21.0M/34.9M [00:00<00:00, 102MB/s] Downloading json_2.1.1_pddl.zip:  96%|█████████▌| 33.5M/34.9M [00:00<00:00, 112MB/s]Downloading json_2.1.1_pddl.zip: 100%|██████████| 34.9M/34.9M [00:00<00:00, 93.7MB/s]
+Extracting json_2.1.1_pddl.zip:   0%|          | 0/7080 [00:00<?, ?it/s]Extracting json_2.1.1_pddl.zip:   6%|▌         | 429/7080 [00:00<00:01, 4281.38it/s]Extracting json_2.1.1_pddl.zip:  12%|█▏        | 878/7080 [00:00<00:01, 4396.86it/s]Extracting json_2.1.1_pddl.zip:  19%|█▊        | 1321/7080 [00:00<00:01, 4411.57it/s]Extracting json_2.1.1_pddl.zip:  25%|██▍       | 1763/7080 [00:00<00:01, 4392.69it/s]Extracting json_2.1.1_pddl.zip:  31%|███       | 2211/7080 [00:00<00:01, 4423.91it/s]Extracting json_2.1.1_pddl.zip:  38%|███▊      | 2658/7080 [00:00<00:00, 4435.63it/s]Extracting json_2.1.1_pddl.zip:  44%|████▍     | 3115/7080 [00:00<00:00, 4477.59it/s]Extracting json_2.1.1_pddl.zip:  50%|█████     | 3569/7080 [00:00<00:00, 4496.81it/s]Extracting json_2.1.1_pddl.zip:  57%|█████▋    | 4021/7080 [00:00<00:00, 4501.62it/s]Extracting json_2.1.1_pddl.zip:  63%|██████▎   | 4472/7080 [00:01<00:00, 4491.48it/s]Extracting json_2.1.1_pddl.zip:  70%|██████▉   | 4928/7080 [00:01<00:00, 4511.01it/s]Extracting json_2.1.1_pddl.zip:  76%|███████▌  | 5380/7080 [00:01<00:00, 4475.42it/s]Extracting json_2.1.1_pddl.zip:  82%|████████▏ | 5828/7080 [00:01<00:00, 4422.72it/s]Extracting json_2.1.1_pddl.zip:  89%|████████▊ | 6271/7080 [00:01<00:00, 4417.80it/s]Extracting json_2.1.1_pddl.zip:  95%|█████████▌| 6735/7080 [00:01<00:00, 4482.63it/s]Extracting json_2.1.1_pddl.zip: 100%|██████████| 7080/7080 [00:01<00:00, 4458.74it/s]
+Downloading json_2.1.2_tw-pddl.zip:   0%|          | 0.00/36.5M [00:00<?, ?B/s]Downloading json_2.1.2_tw-pddl.zip:  25%|██▍       | 9.03M/36.5M [00:00<00:00, 90.3MB/s]Downloading json_2.1.2_tw-pddl.zip:  58%|█████▊    | 21.0M/36.5M [00:00<00:00, 108MB/s] Downloading json_2.1.2_tw-pddl.zip:  92%|█████████▏| 33.6M/36.5M [00:00<00:00, 116MB/s]Downloading json_2.1.2_tw-pddl.zip: 100%|██████████| 36.5M/36.5M [00:00<00:00, 98.7MB/s]
+Extracting json_2.1.2_tw-pddl.zip:   0%|          | 0/4027 [00:00<?, ?it/s]Extracting json_2.1.2_tw-pddl.zip:   9%|▊         | 350/4027 [00:00<00:01, 3496.51it/s]Extracting json_2.1.2_tw-pddl.zip:  17%|█▋        | 700/4027 [00:00<00:00, 3447.34it/s]Extracting json_2.1.2_tw-pddl.zip:  26%|██▌       | 1056/4027 [00:00<00:00, 3497.13it/s]Extracting json_2.1.2_tw-pddl.zip:  35%|███▍      | 1406/4027 [00:00<00:00, 3234.18it/s]Extracting json_2.1.2_tw-pddl.zip:  43%|████▎     | 1733/4027 [00:00<00:00, 3112.54it/s]Extracting json_2.1.2_tw-pddl.zip:  51%|█████     | 2047/4027 [00:00<00:00, 2937.93it/s]Extracting json_2.1.2_tw-pddl.zip:  58%|█████▊    | 2344/4027 [00:00<00:00, 2845.45it/s]Extracting json_2.1.2_tw-pddl.zip:  65%|██████▌   | 2630/4027 [00:00<00:00, 2787.13it/s]Extracting json_2.1.2_tw-pddl.zip:  73%|███████▎  | 2947/4027 [00:00<00:00, 2896.08it/s]Extracting json_2.1.2_tw-pddl.zip:  81%|████████  | 3270/4027 [00:01<00:00, 2993.78it/s]Extracting json_2.1.2_tw-pddl.zip:  90%|████████▉ | 3609/4027 [00:01<00:00, 3110.06it/s]Extracting json_2.1.2_tw-pddl.zip:  97%|█████████▋| 3922/4027 [00:01<00:00, 3098.26it/s]Extracting json_2.1.2_tw-pddl.zip: 100%|██████████| 4027/4027 [00:01<00:00, 3065.01it/s]
+Downloading mrcnn_alfred_objects_sep13_004.pth:   0%|          | 0.00/178M [00:00<?, ?B/s]Downloading mrcnn_alfred_objects_sep13_004.pth:   4%|▎         | 6.44M/178M [00:00<00:02, 64.4MB/s]Downloading mrcnn_alfred_objects_sep13_004.pth:  10%|█         | 18.3M/178M [00:00<00:01, 96.5MB/s]Downloading mrcnn_alfred_objects_sep13_004.pth:  16%|█▌        | 28.0M/178M [00:00<00:01, 96.7MB/s]Downloading mrcnn_alfred_objects_sep13_004.pth:  22%|██▏       | 38.3M/178M [00:00<00:01, 99.1MB/s]Downloading mrcnn_alfred_objects_sep13_004.pth:  28%|██▊       | 50.5M/178M [00:00<00:01, 107MB/s] Downloading mrcnn_alfred_objects_sep13_004.pth:  35%|███▍      | 62.1M/178M [00:00<00:01, 110MB/s]Downloading mrcnn_alfred_objects_sep13_004.pth:  41%|████      | 73.1M/178M [00:00<00:00, 109MB/s]Downloading mrcnn_alfred_objects_sep13_004.pth:  48%|████▊     | 85.0M/178M [00:00<00:00, 112MB/s]Downloading mrcnn_alfred_objects_sep13_004.pth:  54%|█████▍    | 96.7M/178M [00:00<00:00, 114MB/s]Downloading mrcnn_alfred_objects_sep13_004.pth:  61%|██████    | 108M/178M [00:01<00:00, 111MB/s] Downloading mrcnn_alfred_objects_sep13_004.pth:  68%|██████▊   | 120M/178M [00:01<00:00, 114MB/s]Downloading mrcnn_alfred_objects_sep13_004.pth:  75%|███████▍  | 133M/178M [00:01<00:00, 117MB/s]Downloading mrcnn_alfred_objects_sep13_004.pth:  82%|████████▏ | 145M/178M [00:01<00:00, 120MB/s]Downloading mrcnn_alfred_objects_sep13_004.pth:  88%|████████▊ | 157M/178M [00:01<00:00, 115MB/s]Downloading mrcnn_alfred_objects_sep13_004.pth:  95%|█████████▍| 169M/178M [00:01<00:00, 112MB/s]Downloading mrcnn_alfred_objects_sep13_004.pth: 100%|██████████| 178M/178M [00:01<00:00, 97.0MB/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Generated agentic multi-env datasets in /scratch/verl-rl/data: envs=['alfworld', 'sokoban', 'webshop'], train=60000, eval=192 (64/env)
+/scratch/verl-rl/src/.venv/lib/python3.12/site-packages/torch/cuda/__init__.py:61: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+  import pynvml  # type: ignore[import]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+/scratch/verl-rl/src/.venv/lib/python3.12/site-packages/torch/cuda/__init__.py:61: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+  import pynvml  # type: ignore[import]
+BATCH_RUN node=3 experiment=bpo-paper-agentic-async-20261219-034053Z-a391c447 blob=https://yourstorageaccount.blob.core.windows.net/YOUR_CONTAINER/YOUR_PREFIX/exp/verl-batch/bpo-paper-agentic-async-20261219-034053Z-a391c447/
+2026-12-19 03:41:11,688	INFO scripts.py:1234 -- [37mLocal node IP[39m: [1m10.80.46.30[22m
+2026-12-19 03:41:11,705	WARNING utils.py:485 -- Ray currently does not support initializing Ray with fractional cpus. Your num_cpus will be truncated from 90.16 to 90.
+2026-12-19 03:41:14,228	SUCC scripts.py:1250 -- [32m--------------------[39m
+2026-12-19 03:41:14,228	SUCC scripts.py:1251 -- [32mRay runtime started.[39m
+2026-12-19 03:41:14,228	SUCC scripts.py:1252 -- [32m--------------------[39m
+2026-12-19 03:41:14,228	INFO scripts.py:1254 -- To terminate the Ray runtime, run
+2026-12-19 03:41:14,228	INFO scripts.py:1255 -- [1m  ray stop[22m
+2026-12-20 04:26:54,837	VINFO scripts.py:1421 -- Send termination request to `[1m/scratch/verl-rl/src/.venv/lib/python3.12/site-packages/ray/core/src/ray/raylet/raylet --raylet_socket_name=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/sockets/raylet --store_socket_name=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/sockets/plasma_store --object_manager_port=0 --min_worker_port=10002 --max_worker_port=19999 --node_manager_port=0 --node_id=be9e40e0f17d4d764293157b4d8b08b715ed3fd5be8ed45a212f910b --node_ip_address=10.80.46.30 --maximum_startup_concurrency=90 --static_resource_list=node:10.80.46.30,1.0,accelerator_type:A100,1,CPU,90,GPU,8,memory,1558876192768,object_store_memory,200000000000 "--python_worker_command=/scratch/verl-rl/src/.venv/bin/python /scratch/verl-rl/src/.venv/lib/python3.12/site-packages/ray/_private/workers/setup_worker.py /scratch/verl-rl/src/.venv/lib/python3.12/site-packages/ray/_private/workers/default_worker.py --node-ip-address=10.80.46.30 --node-manager-port=RAY_NODE_MANAGER_PORT_PLACEHOLDER --object-store-name=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/sockets/plasma_store --raylet-name=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/sockets/raylet --redis-address=None --metrics-agent-port=0 --logging-rotate-bytes=536870912 --logging-rotate-backup-count=5 --runtime-env-agent-port=0 --gcs-address=10.19.168.228:6379 --session-name=session_2026-12-19_03-41-04_584867_23382 --temp-dir=/tmp/ray --webui=127.0.0.1:8265 --cluster-id=750c5daa4fb89a61dde6f1f5d4b889f708cdfa20cf6525c9119f7e4e RAY_WORKER_DYNAMIC_OPTION_PLACEHOLDER" --java_worker_command= --cpp_worker_command= --native_library_path=/scratch/verl-rl/src/.venv/lib/python3.12/site-packages/ray/cpp/lib --temp_dir=/tmp/ray --session_dir=/tmp/ray/session_2026-12-19_03-41-04_584867_23382 --log_dir=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/logs --resource_dir=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/runtime_resources --metrics-agent-port=0 --metrics_export_port=0 --runtime_env_agent_port=0 --object_store_memory=200000000000 --plasma_directory=/dev/shm --fallback_directory=/tmp/ray/session_2026-12-19_03-41-04_584867_23382 --ray-debugger-external=0 --gcs-address=10.19.168.228:6379 --session-name=session_2026-12-19_03-41-04_584867_23382 "--labels={\"ray.io/accelerator-type\": \"A100\"}" --cluster-id=750c5daa4fb89a61dde6f1f5d4b889f708cdfa20cf6525c9119f7e4e --stdout_filepath=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/logs/raylet.out --stderr_filepath=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/logs/raylet.err --num_prestart_python_workers=90 "--dashboard_agent_command=/scratch/verl-rl/src/.venv/bin/python -u /scratch/verl-rl/src/.venv/lib/python3.12/site-packages/ray/dashboard/agent.py --node-id=be9e40e0f17d4d764293157b4d8b08b715ed3fd5be8ed45a212f910b --node-ip-address=10.80.46.30 --metrics-export-port=0 --grpc-port=0 --listen-port=52365 --node-manager-port=RAY_NODE_MANAGER_PORT_PLACEHOLDER --object-store-name=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/sockets/plasma_store --raylet-name=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/sockets/raylet --temp-dir=/tmp/ray --session-dir=/tmp/ray/session_2026-12-19_03-41-04_584867_23382 --log-dir=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/logs --logging-rotate-bytes=536870912 --logging-rotate-backup-count=5 --session-name=session_2026-12-19_03-41-04_584867_23382 --gcs-address=10.19.168.228:6379 --cluster-id-hex=750c5daa4fb89a61dde6f1f5d4b889f708cdfa20cf6525c9119f7e4e --stdout-filepath=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/logs/dashboard_agent.out --stderr-filepath=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/logs/dashboard_agent.err --logging-filename=dashboard_agent.log" "--runtime_env_agent_command=/scratch/verl-rl/src/.venv/bin/python -u /scratch/verl-rl/src/.venv/lib/python3.12/site-packages/ray/_private/runtime_env/agent/main.py --node-id=be9e40e0f17d4d764293157b4d8b08b715ed3fd5be8ed45a212f910b --node-ip-address=10.80.46.30 --runtime-env-agent-port=0 --session-dir=/tmp/ray/session_2026-12-19_03-41-04_584867_23382 --gcs-address=10.19.168.228:6379 --cluster-id-hex=750c5daa4fb89a61dde6f1f5d4b889f708cdfa20cf6525c9119f7e4e --runtime-env-dir=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/runtime_resources --logging-rotate-bytes=536870912 --logging-rotate-backup-count=5 --log-dir=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/logs --temp-dir=/tmp/ray --stdout-filepath=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/logs/runtime_env_agent.out --stderr-filepath=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/logs/runtime_env_agent.err --logging-filename=runtime_env_agent.log"[22m[26m` [2m(via SIGTERM)[22m[26m
+2026-12-20 04:26:54,912	INFO scripts.py:1451 -- 1/1 stopped.2026-12-20 04:26:54,916	VINFO scripts.py:1421 -- Send termination request to `[1m/scratch/verl-rl/src/.venv/bin/python -u /scratch/verl-rl/src/.venv/lib/python3.12/site-packages/ray/_private/log_monitor.py --session-dir=/tmp/ray/session_2026-12-19_03-41-04_584867_23382 --logs-dir=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/logs --gcs-address=10.19.168.228:6379 --node-ip-address=10.80.46.30 --logging-rotate-bytes=536870912 --logging-rotate-backup-count=5 --stdout-filepath=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/logs/log_monitor.out --stderr-filepath=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/logs/log_monitor.err[22m[26m` [2m(via SIGTERM)[22m[26m
+2026-12-20 04:26:54,917	VINFO scripts.py:1421 -- Send termination request to `[1m/scratch/verl-rl/src/.venv/bin/python -u /scratch/verl-rl/src/.venv/lib/python3.12/site-packages/ray/_private/log_monitor.py --session-dir=/tmp/ray/session_2026-12-19_03-41-04_584867_23382 --logs-dir=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/logs --gcs-address=10.19.168.228:6379 --node-ip-address=10.80.46.30 --logging-rotate-bytes=536870912 --logging-rotate-backup-count=5 --stdout-filepath=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/logs/log_monitor.out --stderr-filepath=/tmp/ray/session_2026-12-19_03-41-04_584867_23382/logs/log_monitor.err[22m[26m` [2m(via SIGTERM)[22m[26m
+2026-12-20 04:26:54,928	INFO scripts.py:1451 -- 1/1 stopped.2026-12-20 04:26:54,932	SUCC scripts.py:1496 -- [32mStopped all 2 Ray processes.[39m

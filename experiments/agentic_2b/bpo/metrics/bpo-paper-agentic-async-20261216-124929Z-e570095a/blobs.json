@@ -1,0 +1,17 @@
+{
+ "account": "yourstorageaccount",
+ "container": "YOUR_CONTAINER",
+ "prefix": "USER/exp/verl-batch/bpo-paper-agentic-async-20261216-124929Z-e570095a",
+ "blobs": [
+  {
+   "mtime": "2026-12-17T01:01:58+00:00",
+   "name": "USER/exp/verl-batch/bpo-paper-agentic-async-20261216-124929Z-e570095a/artifacts/nodes/faf5046e0626b2666e01c9379812b2b76c4e295bcce043c6502b38d9/metrics/metrics.jsonl",
+   "size": 247772
+  },
+  {
+   "mtime": "2026-12-16T12:49:35+00:00",
+   "name": "USER/exp/verl-batch/bpo-paper-agentic-async-20261216-124929Z-e570095a/config/run-identity.json",
+   "size": 1499
+  }
+ ]
+}

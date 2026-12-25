@@ -1,0 +1,22 @@
+{
+ "account": "yourstorageaccount",
+ "container": "YOUR_CONTAINER",
+ "prefix": "USER/exp/verl-batch/npo-countdown-async-aml-2ee0727051d6fee58c8a16f7",
+ "blobs": [
+  {
+   "mtime": "2026-12-20T20:46:53+00:00",
+   "name": "USER/exp/verl-batch/npo-countdown-async-aml-2ee0727051d6fee58c8a16f7/artifacts/nodes/988cd780c556ad500ec138419c64a64ac1f3aa8a9fa49491fb7fc502/metrics/metrics.jsonl",
+   "size": 13408
+  },
+  {
+   "mtime": "2026-12-21T08:00:09+00:00",
+   "name": "USER/exp/verl-batch/npo-countdown-async-aml-2ee0727051d6fee58c8a16f7/artifacts/nodes/e11bb65d1e7cb1b37919d841af76d36edf1d7720d50cc32476df69cf/metrics/metrics.jsonl",
+   "size": 205959
+  },
+  {
+   "mtime": "2026-12-20T19:35:46+00:00",
+   "name": "USER/exp/verl-batch/npo-countdown-async-aml-2ee0727051d6fee58c8a16f7/config/run-identity.json",
+   "size": 2285
+  }
+ ]
+}

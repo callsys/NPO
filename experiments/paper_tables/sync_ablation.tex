@@ -1,0 +1,15 @@
+\begin{tabular}{lccc}
+\toprule
+Variant & Pass@1 (\%) $\uparrow$ & Best@8 (\%) $\uparrow$ & $\Delta\mathrm{PPL}$ $\downarrow$ \\
+\midrule
+Base Model ($\pi_0$) & 0.29 & 1.48 & $0.00$ \\
+\midrule
+$\beta{=}0.96,\ \alpha{=}0.90$ & 53.71 & 63.23 & $+2.57$ \\
+$\beta{=}0.999,\ \alpha{=}0.90$ & 62.70 & 76.68 & $+1.16$ \\
+\midrule
+$\beta{=}0.99,\ \alpha{=}0.50$ & 52.83 & 77.34 & $\mathbf{+0.94}$ \\
+$\beta{=}0.99,\ \alpha{=}0.99$ & 23.93 & 47.26 & $+1.91$ \\
+\midrule
+\Ours\ ($\beta{=}0.99,\ \alpha{=}0.90$) & \textbf{64.55} & \textbf{77.51} & $+1.78$ \\
+\bottomrule
+\end{tabular}

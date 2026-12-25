@@ -1,0 +1,17 @@
+{
+ "account": "yourstorageaccount",
+ "container": "YOUR_CONTAINER",
+ "prefix": "USER/exp/verl-batch/npo-agentic-async-20261219-195848Z-f8230a24",
+ "blobs": [
+  {
+   "mtime": "2026-12-21T11:07:44+00:00",
+   "name": "USER/exp/verl-batch/npo-agentic-async-20261219-195848Z-f8230a24/artifacts/nodes/2787a1dc1508a4f9987b2eeff7e8400b1e1f5946c373a7b358cb096b/metrics/metrics.jsonl",
+   "size": 649633
+  },
+  {
+   "mtime": "2026-12-19T19:58:57+00:00",
+   "name": "USER/exp/verl-batch/npo-agentic-async-20261219-195848Z-f8230a24/config/run-identity.json",
+   "size": 1654
+  }
+ ]
+}

@@ -1,0 +1,17 @@
+{
+ "account": "yourstorageaccount",
+ "container": "YOUR_CONTAINER",
+ "prefix": "USER/exp/verl-batch/sc-countdown-async-20261214-112133Z-45540a4a",
+ "blobs": [
+  {
+   "mtime": "2026-12-15T16:34:52+00:00",
+   "name": "USER/exp/verl-batch/sc-countdown-async-20261214-112133Z-45540a4a/artifacts/nodes/06ce1c7665812fb1b8213b7a13449ec9e1e348a78acc7fd87b76a358/metrics/metrics.jsonl",
+   "size": 417379
+  },
+  {
+   "mtime": "2026-12-14T11:21:39+00:00",
+   "name": "USER/exp/verl-batch/sc-countdown-async-20261214-112133Z-45540a4a/config/run-identity.json",
+   "size": 1145
+  }
+ ]
+}

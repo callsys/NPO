@@ -1,0 +1,17 @@
+{
+ "account": "yourstorageaccount",
+ "container": "YOUR_CONTAINER",
+ "prefix": "USER/exp/verl-batch/tis-sc-dapo-aime-async-aml-eda45ce7cd3494b0e24df74a",
+ "blobs": [
+  {
+   "mtime": "2026-12-21T00:33:05+00:00",
+   "name": "USER/exp/verl-batch/tis-sc-dapo-aime-async-aml-eda45ce7cd3494b0e24df74a/artifacts/nodes/d7e0b5d2ed0d243d08d211e6941979470403712e04a6272c317549db/metrics/metrics.jsonl",
+   "size": 373947
+  },
+  {
+   "mtime": "2026-12-20T14:27:26+00:00",
+   "name": "USER/exp/verl-batch/tis-sc-dapo-aime-async-aml-eda45ce7cd3494b0e24df74a/config/run-identity.json",
+   "size": 2012
+  }
+ ]
+}

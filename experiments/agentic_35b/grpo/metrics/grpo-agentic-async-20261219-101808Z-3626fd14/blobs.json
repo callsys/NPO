@@ -1,0 +1,17 @@
+{
+ "account": "yourstorageaccount",
+ "container": "YOUR_CONTAINER",
+ "prefix": "USER/exp/verl-batch/grpo-agentic-async-20261219-101808Z-3626fd14",
+ "blobs": [
+  {
+   "mtime": "2026-12-20T13:58:11+00:00",
+   "name": "USER/exp/verl-batch/grpo-agentic-async-20261219-101808Z-3626fd14/artifacts/nodes/54b71b75eac252b44ae363b3fa572a5dfcb8af0800835f628ac6436f/metrics/metrics.jsonl",
+   "size": 638576
+  },
+  {
+   "mtime": "2026-12-19T10:18:18+00:00",
+   "name": "USER/exp/verl-batch/grpo-agentic-async-20261219-101808Z-3626fd14/config/run-identity.json",
+   "size": 1499
+  }
+ ]
+}

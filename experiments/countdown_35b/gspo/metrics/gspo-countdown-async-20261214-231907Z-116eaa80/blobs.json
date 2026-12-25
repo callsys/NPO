@@ -1,0 +1,17 @@
+{
+ "account": "yourstorageaccount",
+ "container": "YOUR_CONTAINER",
+ "prefix": "USER/exp/verl-batch/gspo-countdown-async-20261214-231907Z-116eaa80",
+ "blobs": [
+  {
+   "mtime": "2026-12-16T19:00:42+00:00",
+   "name": "USER/exp/verl-batch/gspo-countdown-async-20261214-231907Z-116eaa80/artifacts/nodes/9368a6aba4924cc5f882ddf86645cae2c26bbb9adca1790e8eec4410/metrics/metrics.jsonl",
+   "size": 451843
+  },
+  {
+   "mtime": "2026-12-14T23:19:17+00:00",
+   "name": "USER/exp/verl-batch/gspo-countdown-async-20261214-231907Z-116eaa80/config/run-identity.json",
+   "size": 1147
+  }
+ ]
+}

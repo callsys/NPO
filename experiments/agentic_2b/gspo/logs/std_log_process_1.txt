@@ -1,0 +1,202 @@
+User code starts running at Wed Dec 16 08:55:02 UTC 2026
+Filesystem      1K-blocks      Used  Available Use% Mounted on
+overlay        7440198584 247356416 6817802168   4% /
+tmpfs               65536         0      65536   0% /dev
+/dev/md0       7440198584 247356416 6817802168   4% /scratch
+shm             878182400         4  878182396   1% /dev/shm
+/dev/root       608345572 161766704  446562484  27% /usr/bin/nvidia-smi
+tmpfs           371558712     11436  371547276   1% /run/nvidia-fabricmanager/socket
+tmpfs          1836771856        12 1836771844   1% /run/secrets/kubernetes.io/serviceaccount
+tmpfs                   4         4          0 100% /run/nvidia-ctk-hookcecdc211-354d-400b-b649-69390e2bea93
+tmpfs           928896776         0  928896776   0% /proc/acpi
+tmpfs           928896776         0  928896776   0% /proc/scsi
+tmpfs           928896776         0  928896776   0% /sys/firmware
+blobfuse2      2818572288         4 2818572284   1% /scratch/AzureBlobStorage_CODE/scratch/workspaceblobstore
+Wed Dec 16 08:55:03 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 580.178.04             Driver Version: 580.178.04     CUDA Version: 13.1     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA A100-SXM4-80GB          On  |   00000001:00:00.0 Off |                    0 |
+| N/A   32C    P0             69W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   1  NVIDIA A100-SXM4-80GB          On  |   00000002:00:00.0 Off |                    0 |
+| N/A   32C    P0             65W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   2  NVIDIA A100-SXM4-80GB          On  |   00000003:00:00.0 Off |                    0 |
+| N/A   32C    P0             67W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   3  NVIDIA A100-SXM4-80GB          On  |   00000004:00:00.0 Off |                    0 |
+| N/A   32C    P0             67W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   4  NVIDIA A100-SXM4-80GB          On  |   0000000B:00:00.0 Off |                    0 |
+| N/A   32C    P0             68W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   5  NVIDIA A100-SXM4-80GB          On  |   0000000C:00:00.0 Off |                    0 |
+| N/A   32C    P0             66W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   6  NVIDIA A100-SXM4-80GB          On  |   0000000D:00:00.0 Off |                    0 |
+| N/A   32C    P0             68W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   7  NVIDIA A100-SXM4-80GB          On  |   0000000E:00:00.0 Off |                    0 |
+| N/A   32C    P0             68W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+amlt-code-runner - WARNING - Environment variable 'NCCL_SOCKET_IFNAME' already set to '=eth0', not changing to '^docker0,lo'
+amlt-code-runner - WARNING - Installing amlt runtime dependencies: ['wrapt'] into /tmp/amlt-user-base
+Code is in /tmp/amlt-code-download.
+downloading uv 0.13.16 x86_64-unknown-linux-gnu
+installing to /scratch/verl-rl/src/tools
+  uv
+  uvx
+everything's installed!
+Downloading cpython-3.12.16-linux-x86_64-gnu (download) (29.6MiB)
+ Downloaded cpython-3.12.16-linux-x86_64-gnu (download)
+Installed Python 3.12.16 in 1.95s
+ + cpython-3.12.16-linux-x86_64-gnu (python3.12)
+warning: `/home/aiscuser/.local/bin` is not on your PATH. To use installed Python executables, run `export PATH="/home/aiscuser/.local/bin:$PATH"` or `uv python update-shell`.
+Using CPython 3.12.16
+Creating virtual environment at: .venv
+Activate with: source .venv/bin/activate
+Resolved 255 packages in 3.66s
+Downloading pycountry (7.7MiB)
+Downloading pillow (6.8MiB)
+Downloading sympy (6.0MiB)
+Downloading virtualenv (5.2MiB)
+Downloading cryptography (4.7MiB)
+Downloading cuda-bindings (8.0MiB)
+Downloading uvloop (4.3MiB)
+Downloading nvidia-curand (56.8MiB)
+Downloading torchvision (7.2MiB)
+Downloading pandas (10.5MiB)
+Downloading nvidia-cudnn-frontend (5.4MiB)
+Downloading hf-xet (4.2MiB)
+Downloading nvidia-cuda-cupti (10.2MiB)
+Downloading nvidia-cusparselt-cu13 (162.0MiB)
+Downloading nvidia-cuda-tileiras (35.3MiB)
+Downloading opencv-python-headless (60.8MiB)
+Downloading mistral-common (6.3MiB)
+Downloading nvidia-cuda-nvrtc (86.0MiB)
+Downloading nvidia-cutlass-dsl-libs-cu13 (75.1MiB)
+Downloading nvidia-cusolver (191.6MiB)
+Downloading nvidia-cufft (204.2MiB)
+Downloading tensorboard-data-server (6.3MiB)
+Downloading nvidia-cuda-nvcc (42.0MiB)
+Downloading nvidia-nvshmem-cu13 (57.6MiB)
+Downloading tilelang (43.3MiB)
+Downloading grpcio (7.0MiB)
+Downloading xgrammar (42.8MiB)
+Downloading nvidia-cusparse (139.2MiB)
+Downloading wandb (19.4MiB)
+Downloading cupy-cuda13x (66.6MiB)
+Downloading nvidia-nccl-cu13 (187.4MiB)
+Downloading numpy (15.8MiB)
+Downloading z3-solver (27.9MiB)
+Downloading llvmlite (53.7MiB)
+Downloading transformers (10.5MiB)
+Downloading flashinfer-cubin (426.8MiB)
+Downloading nvidia-nvvm (61.3MiB)
+Downloading tensorboard (5.3MiB)
+Downloading flashinfer-python (13.3MiB)
+Downloading vllm (266.3MiB)
+Downloading nvidia-cutlass-dsl-libs-base (71.1MiB)
+Downloading ray (75.6MiB)
+Downloading tokenspeed-triton (90.5MiB)
+Downloading cuda-core (6.9MiB)
+Downloading nvidia-nvjitlink (38.8MiB)
+Downloading triton (179.5MiB)
+Downloading torch (506.1MiB)
+Downloading nvidia-cublas (403.5MiB)
+Downloading pyarrow (47.8MiB)
+Downloading nvidia-cudnn-cu13 (349.1MiB)
+ Downloaded hf-xet
+Downloading nvidia-cuda-cccl (3.9MiB)
+ Downloaded uvloop
+Downloading numba (3.6MiB)
+ Downloaded cryptography
+Downloading tokenizers (3.1MiB)
+ Downloaded virtualenv
+Downloading anthropic (3.0MiB)
+ Downloaded tensorboard
+ Downloaded nvidia-cudnn-frontend
+Downloading llguidance (2.9MiB)
+Downloading py-spy (2.8MiB)
+ Downloaded sympy
+Downloading openai-harmony (2.8MiB)
+ Downloaded tensorboard-data-server
+Downloading fastsafetensors (2.6MiB)
+ Downloaded mistral-common
+Downloading openai (2.6MiB)
+ Downloaded pillow
+Downloading outlines-core (2.2MiB)
+ Downloaded cuda-core
+ Downloaded torchvision
+Downloading apache-tvm-ffi (2.2MiB)
+Downloading pydantic-core (2.2MiB)
+ Downloaded grpcio
+Downloading nvidia-cuda-runtime (2.1MiB)
+ Downloaded pycountry
+ Downloaded tokenizers
+Downloading networkx (2.0MiB)
+Downloading aiohttp (1.8MiB)
+ Downloaded numba
+ Downloaded cuda-bindings
+ Downloaded anthropic
+Downloading torchaudio (1.7MiB)
+Downloading sentencepiece (1.6MiB)
+ Downloaded nvidia-cuda-cccl
+Downloading fla-core (1.3MiB)
+Downloading pygments (1.2MiB)
+ Downloaded py-spy
+ Downloaded llguidance
+Downloading nvidia-cufile (1.2MiB)
+Downloading tiktoken (1.1MiB)
+ Downloaded fastsafetensors
+ Downloaded openai-harmony
+ Downloaded openai
+ Downloaded outlines-core
+ Downloaded apache-tvm-ffi
+ Downloaded pydantic-core
+ Downloaded pygments
+ Downloaded nvidia-cuda-runtime
+ Downloaded fla-core
+ Downloaded tiktoken
+ Downloaded nvidia-cufile
+ Downloaded aiohttp
+ Downloaded sentencepiece
+ Downloaded networkx
+ Downloaded torchaudio
+ Downloaded nvidia-cuda-cupti
+ Downloaded pandas
+ Downloaded transformers
+   Building antlr4-python3-runtime==4.9.3
+      Built antlr4-python3-runtime==4.9.3
+ Downloaded flashinfer-python
+ Downloaded numpy
+ Downloaded wandb
+amlt-code-runner - WARNING - Caught signal 15, trying to pass it through to child process.
+amlt-code-runner - WARNING - Caught signal 15, trying to pass it through to child process.
+ Downloaded z3-solver
+ Downloaded nvidia-cuda-tileiras
+ Downloaded nvidia-nvjitlink
+ Downloaded nvidia-cuda-nvcc
+ Downloaded tilelang
+ Downloaded xgrammar

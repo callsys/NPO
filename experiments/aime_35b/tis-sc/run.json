@@ -1,0 +1,15 @@
+{
+ "table": "aime_35b",
+ "method": "TIS-SC",
+ "experiment": "qwen36-35b-dapo-aime-4k-1600u-tis-sc-1220-r2",
+ "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+ "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+ "packaged_data": true,
+ "unified_env": {},
+ "platform_attempt_logs": [
+  "std_log_process_0.txt"
+ ],
+ "training_runs": [
+  "tis-sc-dapo-aime-async-aml-eda45ce7cd3494b0e24df74a"
+ ]
+}

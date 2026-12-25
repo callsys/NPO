@@ -1,0 +1,18 @@
+\renewcommand{\arraystretch}{1.13}
+\begin{tabular*}{\linewidth}{@{}l@{\extracolsep{\fill}}llcr@{}}
+\toprule
+\multicolumn{5}{@{}l}{\textbf{General settings}} \\
+Base models & \multicolumn{4}{p{0.80\linewidth}@{}}{Qwen3.6-35B-A3B for the three main comparisons; Qwen3.5-2B for Ablation.} \\
+Rollouts & \multicolumn{4}{p{0.80\linewidth}@{}}{Asynchronous vLLM~\citep{kwon2023vllm} with W4A16 FP4 quantization (group size 128).} \\
+General PPL & \multicolumn{4}{p{0.80\linewidth}@{}}{\raggedright $\Delta\mathrm{PPL}=\mathrm{PPL}(\pi_\theta)-\mathrm{PPL}(\pi_0)$ on 701 docs across 9 domains: WikiText-103, FineWeb-Edu, C4, PG-19, arXiv, PubMed, CNN/DailyMail, CodeParrot, UltraChat.} \\
+Mean lag & \multicolumn{4}{p{0.80\linewidth}@{}}{Learner version minus the newest rollout version per trajectory, averaged for \Ours\ over all updates after the first.} \\
+\midrule
+\multicolumn{5}{@{}l}{\textbf{Task settings}} \\
+\makecell[l]{Setting} & Training data & Evaluation data & \makecell{A100 80GB GPUs\\(train/rollout)} & \makecell[r]{Mean lag\\(versions)} \\
+\cmidrule(r){1-1}\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Countdown & Five-operand Countdown & Held-out problems & 16/16 & 2.73 \\
+AIME 24--26 & DAPO-Math-17k~\citep{yu2025dapo} & AIME 2024--2026 & 16/16 & 1.64 \\
+Agentic RL & ALFWorld, Sokoban, WebShop & Held-out episodes & 16/16 & 5.85 \\
+Ablation & Five-operand Countdown & Held-out problems & 4/4 & 1.24 \\
+\bottomrule
+\end{tabular*}

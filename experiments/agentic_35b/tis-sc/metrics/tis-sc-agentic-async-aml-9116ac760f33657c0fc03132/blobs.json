@@ -1,0 +1,22 @@
+{
+ "account": "yourstorageaccount",
+ "container": "YOUR_CONTAINER",
+ "prefix": "USER/exp/verl-batch/tis-sc-agentic-async-aml-9116ac760f33657c0fc03132",
+ "blobs": [
+  {
+   "mtime": "2026-12-21T00:09:54+00:00",
+   "name": "USER/exp/verl-batch/tis-sc-agentic-async-aml-9116ac760f33657c0fc03132/artifacts/nodes/586c4a985944e2e25db8d8337d3b22efc63871786bb58d75dee98245/metrics/metrics.jsonl",
+   "size": 52199
+  },
+  {
+   "mtime": "2026-12-22T07:34:31+00:00",
+   "name": "USER/exp/verl-batch/tis-sc-agentic-async-aml-9116ac760f33657c0fc03132/artifacts/nodes/cfdb347db160f07c321802c0c1e3c9e375faa2f7c3cd0bd1e07ec0b8/metrics/metrics.jsonl",
+   "size": 712185
+  },
+  {
+   "mtime": "2026-12-20T21:46:59+00:00",
+   "name": "USER/exp/verl-batch/tis-sc-agentic-async-aml-9116ac760f33657c0fc03132/config/run-identity.json",
+   "size": 2046
+  }
+ ]
+}

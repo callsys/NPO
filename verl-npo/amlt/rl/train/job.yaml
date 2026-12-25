@@ -1,0 +1,61 @@
+description: Qwen3-4B DAPO RL (ALGO selects the algorithm), 4 x 8 A100 80GB, direct batch training
+target:
+  service: sing
+  name: YOUR_CLUSTER
+  resource_group: YOUR_RESOURCE_GROUP
+  workspace_name: YOUR_WORKSPACE
+  workspace_resource_group: YOUR_RESOURCE_GROUP
+  workspace_subscription_id: YOUR_SUBSCRIPTION_ID
+environment:
+  registry: YOUR_REGISTRY.azurecr.io
+  image: YOUR_NAMESPACE/nvpt_2602_v9:safe
+  env:
+    # One of: grpo sc tis-sc bpo-sampler bpo-trainer bpo-v2 bpo-v2-alpha.
+    # prepare.sh fills this in; see docs/algo/algorithm_gradients.md.
+    ALGO: "__ALGO__"
+    # dapo: Qwen3-4B on DAPO English. countdown: Qwen3-0.6B on Countdown (the Score Centering
+    # paper's small setting; prepare.sh fills it in with TASK=countdown).
+    TASK: "dapo"
+    # Algorithm knobs read by train_algo.sh. Leave the defaults for the standard comparison.
+    NPO_ANCHOR_MIX: "0.5"
+    TIS_THRESHOLD: "2.0"
+    # Deliberate sampler mismatch (stress tests, off by default). SAMPLER_SYNC_EVERY=K hands the sampler
+    # new weights only every K optimizer steps; SAMPLER_NOISE_SCALE=s adds fixed relative Gaussian noise
+    # s * eps * w to the sampler's copy. The trainer and validation always use the clean weights.
+    SAMPLER_SYNC_EVERY: "1"
+    SAMPLER_NOISE_SCALE: "0"
+    SAMPLER_NOISE_SEED: "0"
+    # Countdown only: optimizer updates per step (1, 2, 4 or 8); the 512 sequences are split evenly.
+    UPDATES_PER_STEP: "1"
+    NNODES: "4"
+    NGPUS_PER_NODE: "8"
+    TOTAL_STEPS: "1"
+    SAVE_FREQ: "1"
+    TEST_FREQ: "-1"
+    # Space-separated Hydra overrides appended last, e.g. a smaller batch for a smoke run.
+    EXTRA_OVERRIDES: ""
+    MODEL_BLOB_DIR: https://yourstorageaccount.blob.core.windows.net/USER/reason/checkpoints/Qwen3-4B-Instruct-2507
+    DATA_BLOB_DIR: https://yourstorageaccount.blob.core.windows.net/data/USER/data/dapo_math_17k_en_verl
+    VERL_AZURE_AUTH: azcopy
+    AZCOPY_AUTO_LOGIN_TYPE: MSI
+    WANDB_MODE: disabled
+    # To resume: set both values, keep the same output profile and raise TOTAL_STEPS.
+    RESUME_RUN: ""
+    RESUME_STEP: ""
+code:
+  local_dir: ./code
+jobs:
+  - name: rl-dapo-4node
+    sku: 4x80G8-A100-IB-NvLink
+    sla_tier: Standard
+    identity: managed
+    process_count_per_node: 1
+    mpi: false
+    submit_args:
+      env:
+        SHARED_MEMORY_PERCENT: "0.5"
+        # The job has several user-assigned identities. Select the one that reads the model and data
+        # and writes the output prefix; the platform then exports its client ID as AZURE_CLIENT_ID.
+        _AZUREML_SINGULARITY_JOB_UAI: /subscriptions/YOUR_SUBSCRIPTION_ID/resourcegroups/YOUR_RESOURCE_GROUP/providers/Microsoft.ManagedIdentity/userAssignedIdentities/YOUR_IDENTITY
+    command:
+      - bash batch-node.sh

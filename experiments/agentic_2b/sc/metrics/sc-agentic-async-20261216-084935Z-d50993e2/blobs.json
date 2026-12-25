@@ -1,0 +1,17 @@
+{
+ "account": "yourstorageaccount",
+ "container": "YOUR_CONTAINER",
+ "prefix": "USER/exp/verl-batch/sc-agentic-async-20261216-084935Z-d50993e2",
+ "blobs": [
+  {
+   "mtime": "2026-12-17T02:10:48+00:00",
+   "name": "USER/exp/verl-batch/sc-agentic-async-20261216-084935Z-d50993e2/artifacts/nodes/572d9e0c3780b4f422004584e2a3c92c3548ac7cf7e27885bfcc5d79/metrics/metrics.jsonl",
+   "size": 264185
+  },
+  {
+   "mtime": "2026-12-16T08:49:40+00:00",
+   "name": "USER/exp/verl-batch/sc-agentic-async-20261216-084935Z-d50993e2/config/run-identity.json",
+   "size": 1492
+  }
+ ]
+}

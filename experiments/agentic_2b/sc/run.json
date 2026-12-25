@@ -1,0 +1,17 @@
+{
+ "table": "agentic_2b",
+ "method": "SC",
+ "experiment": "qwen35-2b-agentic-nothink-fp4-640u-sc",
+ "image": "YOUR_NAMESPACE/nvpt_2602_v9:safe",
+ "image_digest": "sha256:f9ec2e803a69de70680cea775282e0e94019caf5d669c65d14175ed897fd39f7",
+ "packaged_data": false,
+ "unified_env": {
+  "ROLLOUT_MAX_NUM_BATCHED_TOKENS": "32768"
+ },
+ "platform_attempt_logs": [
+  "std_log_process_0.txt"
+ ],
+ "training_runs": [
+  "sc-agentic-async-20261216-084935Z-d50993e2"
+ ]
+}

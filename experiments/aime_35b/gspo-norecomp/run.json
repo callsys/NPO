@@ -1,0 +1,15 @@
+{
+ "table": "aime_35b",
+ "method": "GSPO-norecomp",
+ "experiment": "qwen36-35b-dapo-aime-4k-1600u-gspo-no-recompute-1222",
+ "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+ "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+ "packaged_data": true,
+ "unified_env": {},
+ "platform_attempt_logs": [
+  "std_log_process_0.txt"
+ ],
+ "training_runs": [
+  "gspo-dapo-aime-async-aml-38ef038272f333230a3d8851"
+ ]
+}

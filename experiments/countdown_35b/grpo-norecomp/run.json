@@ -1,0 +1,16 @@
+{
+ "table": "countdown_35b",
+ "method": "GRPO-norecomp",
+ "experiment": "qwen36-35b-std-fp4-3200u-grpo-no-recompute-1221",
+ "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+ "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+ "packaged_data": false,
+ "unified_env": {},
+ "platform_attempt_logs": [
+  "retry_001/std_log_process_0.txt",
+  "std_log_process_0.txt"
+ ],
+ "training_runs": [
+  "grpo-no-recompute-countdown-async-aml-d953eb60f946dc1f521b62fc"
+ ]
+}

@@ -1,0 +1,15 @@
+storage:
+  account: yourstorageaccount
+  container: YOUR_CONTAINER
+  prefix: USER/exp/verl-batch
+  auth: azcopy
+local_root: /scratch/verl-rl/runs
+sync_interval: 300
+transfer_timeout: 3600
+transfer_attempts: 3
+keep_local_checkpoints: 2
+save_freq: 1
+wandb:
+  entity: YOUR_WANDB_ENTITY
+  project: YOUR_PROJECT
+  mode: disabled

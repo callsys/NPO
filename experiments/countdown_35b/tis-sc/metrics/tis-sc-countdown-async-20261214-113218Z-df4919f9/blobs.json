@@ -1,0 +1,17 @@
+{
+ "account": "yourstorageaccount",
+ "container": "YOUR_CONTAINER",
+ "prefix": "USER/exp/verl-batch/tis-sc-countdown-async-20261214-113218Z-df4919f9",
+ "blobs": [
+  {
+   "mtime": "2026-12-15T21:05:50+00:00",
+   "name": "USER/exp/verl-batch/tis-sc-countdown-async-20261214-113218Z-df4919f9/artifacts/nodes/1269f7896b64ebd5757efac91c5aeec9b1bb3546253d94b6120f1370/metrics/metrics.jsonl",
+   "size": 493333
+  },
+  {
+   "mtime": "2026-12-14T11:32:31+00:00",
+   "name": "USER/exp/verl-batch/tis-sc-countdown-async-20261214-113218Z-df4919f9/config/run-identity.json",
+   "size": 1149
+  }
+ ]
+}

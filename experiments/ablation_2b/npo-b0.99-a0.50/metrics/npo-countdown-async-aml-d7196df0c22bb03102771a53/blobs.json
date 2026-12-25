@@ -1,0 +1,32 @@
+{
+ "account": "yourstorageaccount",
+ "container": "YOUR_CONTAINER",
+ "prefix": "USER/exp/verl-batch/npo-countdown-async-aml-d7196df0c22bb03102771a53",
+ "blobs": [
+  {
+   "mtime": "2026-12-20T16:08:17+00:00",
+   "name": "USER/exp/verl-batch/npo-countdown-async-aml-d7196df0c22bb03102771a53/artifacts/nodes/06c2d53ed5436c29700533152fd5ba6c4c0ce6a309aed26b4c21c65b/metrics/metrics.jsonl",
+   "size": 12798
+  },
+  {
+   "mtime": "2026-12-20T20:52:15+00:00",
+   "name": "USER/exp/verl-batch/npo-countdown-async-aml-d7196df0c22bb03102771a53/artifacts/nodes/139658e2a8cea309999973354ad102a9e99d74414057a7212e4d1e29/metrics/metrics.jsonl",
+   "size": 63164
+  },
+  {
+   "mtime": "2026-12-20T16:33:19+00:00",
+   "name": "USER/exp/verl-batch/npo-countdown-async-aml-d7196df0c22bb03102771a53/artifacts/nodes/54cfcccdc30ad4d29f98a93707a7c8965c0f7506aa6bce07ef9a76e2/metrics/metrics.jsonl",
+   "size": 0
+  },
+  {
+   "mtime": "2026-12-21T05:49:47+00:00",
+   "name": "USER/exp/verl-batch/npo-countdown-async-aml-d7196df0c22bb03102771a53/artifacts/nodes/c080f5ed32ee591de9608fca9cdc7dd307aad6f4aaec8c647873788d/metrics/metrics.jsonl",
+   "size": 141824
+  },
+  {
+   "mtime": "2026-12-20T14:56:41+00:00",
+   "name": "USER/exp/verl-batch/npo-countdown-async-aml-d7196df0c22bb03102771a53/config/run-identity.json",
+   "size": 2285
+  }
+ ]
+}

@@ -1,0 +1,16 @@
+{
+ "table": "ablation_2b",
+ "method": "b0.96 a0.90",
+ "experiment": "qwen35-2b-mini-anchor-noeta-a90-b96-r2",
+ "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+ "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+ "packaged_data": false,
+ "unified_env": {},
+ "platform_attempt_logs": [
+  "retry_001/std_log_process_0.txt",
+  "std_log_process_0.txt"
+ ],
+ "training_runs": [
+  "npo-countdown-async-aml-2ee0727051d6fee58c8a16f7"
+ ]
+}

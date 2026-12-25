@@ -1,0 +1,17 @@
+\begin{tabular}{lccccc}
+\toprule
+\multirow{2}{*}{Algorithm} & \multicolumn{3}{c}{Success Rate (\%) $\uparrow$} & \multirow{2}{*}{Mean (\%) $\uparrow$} & \multirow{2}{*}{$\Delta\mathrm{PPL}$ $\downarrow$} \\
+\cmidrule(lr){2-4}
+ & ALFWorld & Sokoban & WebShop & & \\
+\midrule
+Base Model ($\pi_0$) & 31.41 & 8.66 & 4.62 & 14.90 & $0.00$ \\
+\midrule
+GRPO~\citep{shao2024deepseekmath} & 66.80 & 27.73 & 54.10 & 49.54 & $+63.21$ \\
+GSPO~\citep{zheng2025gspo} & 50.39 & 20.51 & 43.95 & 38.28 & $\mathbf{-0.02}$ \\
+SC~\citep{scorecentering2026} & 37.11 & 6.45 & 1.95 & 15.17 & $+0.43$ \\
+TIS-SC~\citep{scorecentering2026} & 74.02 & 11.13 & 61.13 & 48.76 & $+0.10$ \\
+BPO~\citep{bpo2026} & 74.41 & 40.62 & 74.41 & 63.15 & $+0.68$ \\
+\midrule
+\Ours\ (Ours) & \textbf{88.87} & \textbf{88.67} & \textbf{79.88} & \textbf{85.81} & $+0.04$ \\
+\bottomrule
+\end{tabular}

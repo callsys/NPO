@@ -1,0 +1,86 @@
+description: Qwen3.6-35B-A3B Std Hard-CoT 4K FP4 3200u (GRPO without recompute, ALGO=grpo-no-recompute,
+  v3 auto-resume)
+code:
+  local_dir: ./code
+target:
+  resource_group: YOUR_RESOURCE_GROUP
+  service: sing
+  workspace_name: YOUR_WORKSPACE
+  workspace_resource_group: YOUR_RESOURCE_GROUP
+  workspace_subscription_id: YOUR_SUBSCRIPTION_ID
+  name: YOUR_CLUSTER
+environment:
+  env:
+    ACTOR_LR: 2e-6
+    ACTOR_SP: '2'
+    ACTOR_TOKEN_BUDGET: '8192'
+    ALGO: grpo-no-recompute
+    ASYNC_PARTIAL_CHUNK_TOKENS: '512'
+    ASYNC_PARTIAL_PAUSE_SECONDS: '-1'
+    ASYNC_WARMUP_CYCLES: '6'
+    AZCOPY_AUTO_LOGIN_TYPE: MSI
+    NPO_ANCHOR_MIX: '0.0'
+    NPO_BETA: '0.99'
+    COUNTDOWN_DATASET_SIZE: '60000'
+    COUNTDOWN_EVAL_SIZE: '256'
+    COUNTDOWN_MAX_NUMBER: '100'
+    COUNTDOWN_MAX_TARGET: '1000'
+    COUNTDOWN_NUM_OPERANDS: '5'
+    DATA_BLOB_DIR: generated:seed=0
+    EMA_UPDATE_EVERY_UPDATES: '1'
+    ENABLE_THINKING: 'true'
+    EVAL_EVERY_UPDATES: '160'
+    EXTRA_OVERRIDES: ''
+    MAX_RESPONSE_LENGTH: '4096'
+    MAX_STALENESS_CYCLES: '16'
+    MODEL_BLOB_DIR: Qwen/Qwen3.6-35B-A3B@345d467b117d1fd5eda9b879a5988de9ae5f47a7
+    NGPUS_PER_NODE: '8'
+    NNODES: '4'
+    ONLINE_NLL_DOCS: '80'
+    ONLINE_NLL_ENABLE: 'true'
+    ONLINE_NLL_MAX_TOKENS: '512'
+    OPTIMIZER: AdamW
+    PROMPTS_PER_UPDATE: '16'
+    RESUME_RUN: ''
+    RESUME_STEP: ''
+    ROLLOUT_GPUS_PER_NODE: '8'
+    ROLLOUT_GPU_MEM_UTIL: '0.75'
+    ROLLOUT_MAX_NUM_SEQS: '128'
+    ROLLOUT_NNODES: '2'
+    ROLLOUT_TP: '2'
+    RUNTIME_PROFILE: default
+    SAMPLER_NOISE_SCALE: '0.0'
+    SAMPLER_NOISE_SEED: '0'
+    SAMPLER_WEIGHT_FP8: 'false'
+    SAMPLER_WEIGHT_QUANT: fp4
+    SAMPLER_WEIGHT_QUANT_GROUP_SIZE: '128'
+    SAVE_FREQ: '5'
+    TASK: countdown-async
+    TEST_FREQ: '-1'
+    TIS_THRESHOLD: '2.0'
+    TOTAL_POLICY_UPDATES: '3200'
+    TOTAL_STEPS: '100'
+    TRAINER_GPUS_PER_NODE: '8'
+    TRAINER_NNODES: '2'
+    VAL_BATCH_SIZE: '64'
+    VERL_AZURE_AUTH: azcopy
+    WANDB_MODE: disabled
+    WEIGHT_SYNC_EVERY_UPDATES: '32'
+    AML_AUTO_RESUME: '1'
+    SAVE_EVERY_UPDATES: '160'
+  image: YOUR_NAMESPACE/nvpt_2611_v1:safe
+  registry: YOUR_REGISTRY.azurecr.io
+jobs:
+- name: rl-countdown-async
+  sku: 4x80G8-A100-IB-NvLink
+  sla_tier: Standard
+  identity: managed
+  process_count_per_node: 1
+  mpi: false
+  command:
+  - bash batch-node.sh
+  submit_args:
+    env:
+      SHARED_MEMORY_PERCENT: '0.5'
+      _AZUREML_SINGULARITY_JOB_UAI: /subscriptions/YOUR_SUBSCRIPTION_ID/resourcegroups/YOUR_RESOURCE_GROUP/providers/Microsoft.ManagedIdentity/userAssignedIdentities/YOUR_IDENTITY
+  priority: high

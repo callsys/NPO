@@ -1,0 +1,512 @@
+User code starts running at Mon Dec 14 12:17:57 UTC 2026
+Filesystem      1K-blocks      Used  Available Use% Mounted on
+overlay        7440198584 296868604 6768289980   5% /
+tmpfs               65536         0      65536   0% /dev
+/dev/md0       7440198584 296868604 6768289980   5% /scratch
+shm             878182400         4  878182396   1% /dev/shm
+/dev/root      1039020000 184833440  854170176  18% /usr/bin/nvidia-smi
+tmpfs           371557788     11032  371546756   1% /run/nvidia-fabricmanager/socket
+tmpfs          1836767240        12 1836767228   1% /run/secrets/kubernetes.io/serviceaccount
+tmpfs                   4         4          0 100% /run/nvidia-ctk-hook/c209b779-2c45-d6f0-9182-f1fdfd24e19e
+tmpfs                   4         0          4   0% /proc/acpi
+blobfuse2      2818572288         4 2818572284   1% /scratch/AzureBlobStorage_CODE/scratch/workspaceblobstore
+Mon Dec 14 12:17:57 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 580.178.04             Driver Version: 580.178.04     CUDA Version: 13.1     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA A100-SXM4-80GB          On  |   00000001:00:00.0 Off |                    0 |
+| N/A   25C    P0             61W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   1  NVIDIA A100-SXM4-80GB          On  |   00000002:00:00.0 Off |                    0 |
+| N/A   25C    P0             62W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   2  NVIDIA A100-SXM4-80GB          On  |   00000003:00:00.0 Off |                    0 |
+| N/A   26C    P0             63W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   3  NVIDIA A100-SXM4-80GB          On  |   00000004:00:00.0 Off |                    0 |
+| N/A   24C    P0             62W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   4  NVIDIA A100-SXM4-80GB          On  |   0000000B:00:00.0 Off |                    0 |
+| N/A   25C    P0             61W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   5  NVIDIA A100-SXM4-80GB          On  |   0000000C:00:00.0 Off |                    0 |
+| N/A   25C    P0             62W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   6  NVIDIA A100-SXM4-80GB          On  |   0000000D:00:00.0 Off |                    0 |
+| N/A   25C    P0             61W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+|   7  NVIDIA A100-SXM4-80GB          On  |   0000000E:00:00.0 Off |                    0 |
+| N/A   25C    P0             64W /  400W |       0MiB /  81920MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+amlt-code-runner - WARNING - Environment variable 'NCCL_SOCKET_IFNAME' already set to '=eth0', not changing to '^docker0,lo'
+amlt-code-runner - WARNING - Installing amlt runtime dependencies: ['wrapt'] into /tmp/amlt-user-base
+Code is in /tmp/amlt-code-download.
+downloading uv 0.13.15 x86_64-unknown-linux-gnu
+installing to /scratch/verl-rl/src/tools
+  uv
+  uvx
+everything's installed!
+Downloading cpython-3.12.16-linux-x86_64-gnu (download) (29.6MiB)
+ Downloaded cpython-3.12.16-linux-x86_64-gnu (download)
+Installed Python 3.12.16 in 788ms
+ + cpython-3.12.16-linux-x86_64-gnu (python3.12)
+warning: `/home/aiscuser/.local/bin` is not on your PATH. To use installed Python executables, run `export PATH="/home/aiscuser/.local/bin:$PATH"` or `uv python update-shell`.
+Using CPython 3.12.16
+Creating virtual environment at: .venv
+Activate with: source .venv/bin/activate
+Resolved 255 packages in 1.60s
+Downloading pandas (10.5MiB)
+Downloading pycountry (7.7MiB)
+Downloading nvidia-cuda-cupti (10.2MiB)
+Downloading grpcio (7.0MiB)
+Downloading pillow (6.8MiB)
+Downloading tensorboard-data-server (6.3MiB)
+Downloading mistral-common (6.3MiB)
+Downloading sympy (6.0MiB)
+Downloading tensorboard (5.3MiB)
+Downloading virtualenv (5.2MiB)
+Downloading cryptography (4.7MiB)
+Downloading uvloop (4.3MiB)
+Downloading numpy (15.8MiB)
+Downloading nvidia-cufft (204.2MiB)
+Downloading nvidia-cutlass-dsl-libs-cu13 (75.1MiB)
+Downloading transformers (10.5MiB)
+Downloading nvidia-curand (56.8MiB)
+Downloading nvidia-cusolver (191.6MiB)
+Downloading z3-solver (27.9MiB)
+Downloading pyarrow (47.8MiB)
+Downloading cuda-bindings (8.0MiB)
+Downloading nvidia-nvshmem-cu13 (57.6MiB)
+Downloading nvidia-cusparse (139.2MiB)
+Downloading nvidia-cuda-nvrtc (86.0MiB)
+Downloading opencv-python-headless (60.8MiB)
+Downloading llvmlite (53.7MiB)
+Downloading triton (179.5MiB)
+Downloading nvidia-cudnn-cu13 (349.1MiB)
+Downloading nvidia-cublas (403.5MiB)
+Downloading nvidia-nvjitlink (38.8MiB)
+Downloading nvidia-cusparselt-cu13 (162.0MiB)
+Downloading nvidia-nccl-cu13 (187.4MiB)
+Downloading nvidia-nvvm (61.3MiB)
+Downloading nvidia-cudnn-frontend (5.4MiB)
+Downloading cuda-core (6.9MiB)
+Downloading ray (75.6MiB)
+Downloading xgrammar (42.8MiB)
+Downloading vllm (266.3MiB)
+Downloading flashinfer-python (13.3MiB)
+Downloading nvidia-cuda-nvcc (42.0MiB)
+Downloading tilelang (43.3MiB)
+Downloading torch (506.1MiB)
+Downloading cupy-cuda13x (66.6MiB)
+Downloading torchvision (7.2MiB)
+Downloading flashinfer-cubin (426.8MiB)
+Downloading nvidia-cutlass-dsl-libs-base (71.1MiB)
+Downloading tokenspeed-triton (90.5MiB)
+Downloading wandb (19.4MiB)
+Downloading nvidia-cuda-tileiras (35.3MiB)
+Downloading hf-xet (4.2MiB)
+ Downloaded hf-xet
+ Downloaded uvloop
+Downloading nvidia-cuda-cccl (3.9MiB)
+Downloading numba (3.6MiB)
+ Downloaded cryptography
+Downloading tokenizers (3.1MiB)
+ Downloaded tensorboard
+ Downloaded virtualenv
+Downloading llguidance (2.9MiB)
+ Downloaded nvidia-cudnn-frontend
+Downloading anthropic (2.9MiB)
+Downloading py-spy (2.8MiB)
+ Downloaded sympy
+Downloading openai-harmony (2.8MiB)
+ Downloaded mistral-common
+Downloading fastsafetensors (2.6MiB)
+ Downloaded tensorboard-data-server
+Downloading openai (2.6MiB)
+ Downloaded pillow
+ Downloaded cuda-core
+Downloading apache-tvm-ffi (2.2MiB)
+Downloading outlines-core (2.2MiB)
+ Downloaded grpcio
+ Downloaded torchvision
+Downloading pydantic-core (2.2MiB)
+Downloading nvidia-cuda-runtime (2.1MiB)
+ Downloaded pycountry
+Downloading networkx (2.0MiB)
+ Downloaded tokenizers
+ Downloaded numba
+ Downloaded cuda-bindings
+Downloading aiohttp (1.8MiB)
+Downloading torchaudio (1.7MiB)
+Downloading sentencepiece (1.6MiB)
+ Downloaded llguidance
+ Downloaded nvidia-cuda-cccl
+Downloading fla-core (1.3MiB)
+ Downloaded py-spy
+ Downloaded anthropic
+Downloading nvidia-cufile (1.2MiB)
+Downloading pygments (1.2MiB)
+Downloading tiktoken (1.1MiB)
+ Downloaded openai-harmony
+ Downloaded openai
+ Downloaded fastsafetensors
+ Downloaded apache-tvm-ffi
+ Downloaded outlines-core
+ Downloaded pydantic-core
+ Downloaded nvidia-cuda-runtime
+ Downloaded pygments
+ Downloaded fla-core
+ Downloaded nvidia-cufile
+ Downloaded tiktoken
+ Downloaded networkx
+ Downloaded torchaudio
+ Downloaded sentencepiece
+ Downloaded aiohttp
+ Downloaded nvidia-cuda-cupti
+ Downloaded transformers
+ Downloaded pandas
+   Building antlr4-python3-runtime==4.9.3
+ Downloaded flashinfer-python
+ Downloaded numpy
+      Built antlr4-python3-runtime==4.9.3
+ Downloaded wandb
+ Downloaded z3-solver
+ Downloaded nvidia-cuda-tileiras
+ Downloaded nvidia-nvjitlink
+ Downloaded nvidia-cuda-nvcc
+ Downloaded xgrammar
+ Downloaded tilelang
+ Downloaded pyarrow
+ Downloaded llvmlite
+ Downloaded nvidia-curand
+ Downloaded nvidia-nvshmem-cu13
+ Downloaded opencv-python-headless
+ Downloaded nvidia-nvvm
+ Downloaded cupy-cuda13x
+ Downloaded nvidia-cutlass-dsl-libs-base
+ Downloaded nvidia-cutlass-dsl-libs-cu13
+ Downloaded ray
+ Downloaded nvidia-cuda-nvrtc
+ Downloaded tokenspeed-triton
+ Downloaded nvidia-cusparse
+ Downloaded nvidia-cusparselt-cu13
+ Downloaded triton
+ Downloaded nvidia-nccl-cu13
+ Downloaded nvidia-cusolver
+ Downloaded nvidia-cufft
+ Downloaded vllm
+ Downloaded nvidia-cudnn-cu13
+ Downloaded nvidia-cublas
+ Downloaded torch
+ Downloaded flashinfer-cubin
+Prepared 254 packages in 33.82s
+Installed 255 packages in 414ms
+ + absl-py==2.5.1
+ + accelerate==1.12.0
+ + agent-detector==2.0.0
+ + aiohappyeyeballs==2.7.1
+ + aiohttp==3.14.5
+ + aiohttp-cors==0.8.1
+ + aiosignal==1.4.0
+ + annotated-doc==0.0.7
+ + annotated-types==0.8.0
+ + anthropic==2.20.0
+ + antlr4-python3-runtime==4.9.3
+ + anyio==4.16.0
+ + apache-tvm-ffi==0.1.9
+ + astor==0.8.1
+ + attrs==26.1.0
+ + blake3==1.0.12
+ + cachetools==8.0.5
+ + cbor2==6.3.0
+ + certifi==2026.11.20
+ + cffi==2.1.1
+ + charset-normalizer==3.5.3
+ + click==8.5.1
+ + cloudpickle==3.1.3
+ + codetiming==1.4.0
+ + colorful==0.5.8
+ + compressed-tensors==0.17.0
+ + cryptography==51.0.1
+ + cuda-bindings==13.5.1
+ + cuda-core==1.3.1
+ + cuda-pathfinder==1.9.1
+ + cuda-python==13.5.1
+ + cuda-tile==1.3.0
+ + cuda-toolkit==13.0.2
+ + cupy-cuda13x==14.0.1
+ + cwevals==0.0.1b1
+ + datasets==5.0.0
+ + depyf==0.20.0
+ + detect-installer==0.2.1
+ + dill==0.4.1
+ + diskcache==5.6.3
+ + distlib==0.4.5
+ + distro==1.9.0
+ + dnspython==2.9.2
+ + docstring-parser==0.18.0
+ + einops==0.8.2
+ + email-validator==2.4.0
+ + fastapi==0.136.3
+ + fastapi-cli==0.0.34
+ + fastapi-cloud-cli==0.29.2
+ + fastar==0.12.0
+ + fastsafetensors==0.5.0
+ + filelock==4.5.3
+ + fla-core==0.6.1
+ + flash-linear-attention==0.6.1
+ + flashinfer-cubin==0.6.12
+ + flashinfer-python==0.6.12
+ + frozenlist==1.8.0
+ + fsspec==2026.4.0
+ + google-api-core==2.46.1
+ + google-auth==2.63.5
+ + googleapis-common-protos==1.76.0
+ + grpcio==1.86.0
+ + h11==0.16.0
+ + hf-xet==1.8.2
+ + httpcore==1.0.9
+ + httpcore2==2.18.1
+ + httptools==0.9.0
+ + httpx==0.29.0
+ + httpx2==2.18.1
+ + huggingface-hub==1.33.0
+ + humming-kernels==0.1.6
+ + hydra-core==1.3.8
+ + idna==3.22
+ + ijson==3.6.0
+ + importlib-metadata==10.2.0
+ + iniconfig==2.3.1
+ + interegular==0.3.3
+ + jinja2==3.1.6
+ + jiter==0.19.0
+ + jmespath==1.1.0
+ + jsonschema==4.26.0
+ + jsonschema-specifications==2025.9.1
+ + lark==1.2.2
+ + latex2sympy2-extended==1.11.0
+ + lazy-importer==0.1.0
+ + liger-kernel==0.8.1
+ + llguidance==1.7.6
+ + llvmlite==0.47.0
+ + lm-format-enforcer==0.11.3
+ + loguru==0.8.0
+ + markdown==3.11.4
+ + markdown-it-py==4.3.0
+ + markupsafe==3.0.4
+ + math-verify==0.9.0
+ + mcp==2.3.0
+ + mcp-types==2.3.0
+ + mdurl==0.1.2
+ + mistral-common==1.13.1
+ + ml-dtypes==0.6.0
+ + model-hosting-container-standards==0.1.17
+ + mpmath==1.3.0
+ + msgpack==1.2.4
+ + msgspec==0.23.0
+ + multidict==7.2.1
+ + multiprocess==0.70.19
+ + networkx==3.7
+ + ninja==1.13.2
+ + numba==0.65.0
+ + numpy==2.3.5
+ + nvidia-cublas==13.1.0.3
+ + nvidia-cuda-cccl==13.3.5.0.6
+ + nvidia-cuda-crt==13.5.79
+ + nvidia-cuda-cupti==13.0.85
+ + nvidia-cuda-nvcc==13.2.86
+ + nvidia-cuda-nvrtc==13.0.88
+ + nvidia-cuda-runtime==13.0.96
+ + nvidia-cuda-tileiras==13.2.86
+ + nvidia-cudnn-cu13==9.19.0.56
+ + nvidia-cudnn-frontend==1.28.0
+ + nvidia-cufft==12.0.0.61
+ + nvidia-cufile==1.15.1.6
+ + nvidia-curand==10.4.0.35
+ + nvidia-cusolver==12.0.4.66
+ + nvidia-cusparse==12.6.3.3
+ + nvidia-cusparselt-cu13==0.8.0
+ + nvidia-cutlass-dsl==4.5.2
+ + nvidia-cutlass-dsl-libs-base==4.5.2
+ + nvidia-cutlass-dsl-libs-cu13==4.5.2
+ + nvidia-ml-py==13.620.70
+ + nvidia-nccl-cu13==2.28.9
+ + nvidia-nvjitlink==13.0.88
+ + nvidia-nvshmem-cu13==3.4.5
+ + nvidia-nvtx==13.0.85
+ + nvidia-nvvm==13.2.86
+ + omegaconf==2.3.1
+ + openai==3.68.0
+ + openai-harmony==0.0.8
+ + opencensus==0.11.4
+ + opencensus-context==0.1.3
+ + opencv-python-headless==5.1.0.95
+ + opentelemetry-api==1.46.1
+ + opentelemetry-exporter-http-transport==0.67b1
+ + opentelemetry-exporter-otlp==1.46.1
+ + opentelemetry-exporter-otlp-common==0.67b1
+ + opentelemetry-exporter-otlp-proto-common==1.46.1
+ + opentelemetry-exporter-otlp-proto-grpc==1.46.1
+ + opentelemetry-exporter-otlp-proto-http==1.46.1
+ + opentelemetry-exporter-prometheus==0.67b1
+ + opentelemetry-proto==1.46.1
+ + opentelemetry-sdk==1.46.1
+ + opentelemetry-semantic-conventions==0.67b1
+ + opentelemetry-semantic-conventions-ai==0.5.1
+ + orjson==3.13.0
+ + outlines-core==0.2.14
+ + packaging==25.0
+ + pandas==3.0.5
+ + partial-json-parser==0.2.1.1.post7
+ + peft==0.19.1
+ + pillow==13.0.0
+ + platformdirs==4.14.10
+ + pluggy==1.7.0
+ + prometheus-client==0.26.0
+ + prometheus-fastapi-instrumentator==8.1.1
+ + propcache==0.5.4
+ + proto-plus==1.29.0
+ + protobuf==7.37.0
+ + psutil==7.2.2
+ + py-cpuinfo==9.0.0
+ + py-spy==0.4.4
+ + pyarrow==25.0.0
+ + pyasn1==0.6.5
+ + pyasn1-modules==0.4.2
+ + pybase64==1.5.3
+ + pybind11==3.1.0
+ + pycountry==26.2.16
+ + pycparser==3.12
+ + pydantic==2.14.4
+ + pydantic-core==2.50.5
+ + pydantic-extra-types==2.11.1
+ + pydantic-settings==2.16.4
+ + pyelftools==0.33
+ + pygments==2.21.0
+ + pyjwt==2.15.1
+ + pylatexenc==2.11
+ + pynvml==13.0.1
+ + pytest==9.2.0
+ + pytest-asyncio==1.5.0
+ + python-dateutil==4.0.0
+ + python-discovery==1.9.12
+ + python-dotenv==1.2.4
+ + python-json-logger==4.2.0
+ + python-multipart==0.0.34
+ + pyvers==0.1.0
+ + pyyaml==6.0.4
+ + pyzmq==27.3.0
+ + quack-kernels==0.5.0
+ + ray==2.60.0
+ + referencing==0.37.0
+ + regex==2026.12.10
+ + requests==2.34.2
+ + rich==15.0.0
+ + rich-toolkit==0.20.6
+ + rignore==0.8.1
+ + rpds-py==2026.9.1
+ + safetensors==0.8.0
+ + sentencepiece==0.2.3
+ + sentry-sdk==3.1.0
+ + setproctitle==1.3.8
+ + setuptools==84.2.1
+ + shellingham==1.5.4
+ + six==1.17.0
+ + smart-open==10.0.4
+ + sniffio==1.3.1
+ + sse-starlette==3.8.0
+ + starlette==1.10.0
+ + supervisor==4.3.0
+ + sympy==1.14.0
+ + tabulate==0.10.0
+ + tensorboard==2.22.0
+ + tensorboard-data-server==0.7.2
+ + tensordict==0.10.0
+ + tiktoken==0.14.0
+ + tilelang==0.1.9
+ + tokenizers==0.22.2
+ + tokenspeed-mla==0.1.2
+ + tokenspeed-triton==3.9.10.post20261028
+ + torch==2.11.0
+ + torch-c-dlpack-ext==0.1.5
+ + torchaudio==2.11.0
+ + torchdata==0.11.0
+ + torchvision==0.26.0
+ + tqdm==4.70.1
+ + transferqueue==0.1.11
+ + transformers==5.10.4
+ + triton==3.6.0
+ + truststore==0.10.5
+ + typer==0.29.3
+ + typing-extensions==4.16.0
+ + typing-inspection==0.4.5
+ + tzdata==2026.6
+ + urllib3==2.8.0
+ + uvicorn==0.56.0
+ + uvloop==0.24.0
+ + virtualenv==21.14.5
+ + vllm==0.24.0
+ + wandb==0.31.0
+ + watchfiles==1.3.0
+ + websockets==17.4
+ + werkzeug==3.1.9
+ + wrapt==2.5.2
+ + xgrammar==0.2.3
+ + xxhash==4.1.0
+ + yarl==1.25.1
+ + z3-solver==4.15.4.0
+ + zipp==4.1.2
+Resolved 1 package in 2.37s
+Downloading flash-attn (231.3MiB)
+ Downloaded flash-attn
+Prepared 1 package in 2.37s
+Installed 1 package in 15ms
+ + flash-attn==2.8.3 (from https://github.com/verl-project/verl-wheelhouse/releases/download/flash-attention-v2.8.3-py3.12-torch2.11.0/flash_attn-2.8.3-cp312-cp312-linux_x86_64.whl#sha256=578253f946f93be01b31c89f02d6ab8d7d9d52c3d6130e9fef4ade1d8b750b4c)
+Resolved 1 package in 760ms
+   Building verl @ file:///scratch/verl-rl/src
+      Built verl @ file:///scratch/verl-rl/src
+Prepared 1 package in 267ms
+Installed 1 package in 0.96ms
+ + verl==0.10.0.dev0 (from file:///scratch/verl-rl/src)
+/scratch/verl-rl/src/.venv/lib/python3.12/site-packages/torch/cuda/__init__.py:61: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+  import pynvml  # type: ignore[import]
+Fetching 40 files:   0%|          | 0/40 [00:00<?, ?it/s]Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Fetching 40 files:   5%|▌         | 2/40 [00:00<00:03, 12.07it/s]Fetching 40 files:  15%|█▌        | 6/40 [00:00<00:02, 14.49it/s]Fetching 40 files:  20%|██        | 8/40 [00:01<00:08,  3.72it/s]Fetching 40 files:  22%|██▎       | 9/40 [00:05<00:29,  1.06it/s]Fetching 40 files:  25%|██▌       | 10/40 [00:12<01:08,  2.30s/it]Fetching 40 files:  28%|██▊       | 11/40 [00:14<01:02,  2.14s/it]Fetching 40 files:  30%|███       | 12/40 [00:18<01:15,  2.70s/it]Fetching 40 files:  32%|███▎      | 13/40 [00:18<00:57,  2.11s/it]Fetching 40 files:  35%|███▌      | 14/40 [00:19<00:43,  1.68s/it]Fetching 40 files:  38%|███▊      | 15/40 [00:21<00:44,  1.76s/it]Fetching 40 files:  40%|████      | 16/40 [00:26<01:04,  2.67s/it]Fetching 40 files:  42%|████▎     | 17/40 [00:26<00:47,  2.05s/it]Fetching 40 files:  45%|████▌     | 18/40 [00:27<00:33,  1.52s/it]Fetching 40 files:  48%|████▊     | 19/40 [00:30<00:40,  1.93s/it]Fetching 40 files:  50%|█████     | 20/40 [00:31<00:36,  1.80s/it]Fetching 40 files:  52%|█████▎    | 21/40 [00:32<00:27,  1.46s/it]Fetching 40 files:  55%|█████▌    | 22/40 [00:35<00:37,  2.06s/it]Fetching 40 files:  57%|█████▊    | 23/40 [00:36<00:26,  1.58s/it]Fetching 40 files:  60%|██████    | 24/40 [00:36<00:20,  1.25s/it]Fetching 40 files:  62%|██████▎   | 25/40 [00:39<00:26,  1.75s/it]Fetching 40 files:  65%|██████▌   | 26/40 [00:40<00:18,  1.36s/it]Fetching 40 files:  68%|██████▊   | 27/40 [00:43<00:24,  1.88s/it]Fetching 40 files:  70%|███████   | 28/40 [00:43<00:17,  1.49s/it]Fetching 40 files:  75%|███████▌  | 30/40 [00:45<00:13,  1.33s/it]Fetching 40 files:  78%|███████▊  | 31/40 [00:49<00:16,  1.85s/it]Fetching 40 files:  82%|████████▎ | 33/40 [00:49<00:07,  1.11s/it]Fetching 40 files:  85%|████████▌ | 34/40 [00:50<00:05,  1.01it/s]Fetching 40 files:  92%|█████████▎| 37/40 [00:50<00:01,  1.88it/s]Fetching 40 files:  98%|█████████▊| 39/40 [00:50<00:00,  2.65it/s]Fetching 40 files: 100%|██████████| 40/40 [00:50<00:00,  1.27s/it]
+Wrote 59744 train and 256 eval problems (num_operands=5, max_number=100, max_target=1000) to /scratch/verl-rl/data
+/scratch/verl-rl/src/.venv/lib/python3.12/site-packages/torch/cuda/__init__.py:61: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+  import pynvml  # type: ignore[import]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+/scratch/verl-rl/src/.venv/lib/python3.12/site-packages/torch/cuda/__init__.py:61: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+  import pynvml  # type: ignore[import]
+BATCH_RUN node=2 experiment=bpo-paper-countdown-async-20261214-122111Z-bcb674bd blob=https://yourstorageaccount.blob.core.windows.net/YOUR_CONTAINER/YOUR_PREFIX/exp/verl-batch/bpo-paper-countdown-async-20261214-122111Z-bcb674bd/
+2026-12-14 12:21:32,093	INFO scripts.py:1234 -- [37mLocal node IP[39m: [1m10.9.235.45[22m
+2026-12-14 12:21:32,109	WARNING utils.py:485 -- Ray currently does not support initializing Ray with fractional cpus. Your num_cpus will be truncated from 90.16 to 90.
+2026-12-14 12:21:34,645	SUCC scripts.py:1250 -- [32m--------------------[39m
+2026-12-14 12:21:34,645	SUCC scripts.py:1251 -- [32mRay runtime started.[39m
+2026-12-14 12:21:34,645	SUCC scripts.py:1252 -- [32m--------------------[39m
+2026-12-14 12:21:34,646	INFO scripts.py:1254 -- To terminate the Ray runtime, run
+2026-12-14 12:21:34,646	INFO scripts.py:1255 -- [1m  ray stop[22m
+2026-12-15 18:56:33,671	VINFO scripts.py:1421 -- Send termination request to `[1m/scratch/verl-rl/src/.venv/lib/python3.12/site-packages/ray/core/src/ray/raylet/raylet --raylet_socket_name=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/sockets/raylet --store_socket_name=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/sockets/plasma_store --object_manager_port=0 --min_worker_port=10002 --max_worker_port=19999 --node_manager_port=0 --node_id=eb49ab2f17bc2f3925b4198e49cea57c1ea55d4db434e2ef6816c12a --node_ip_address=10.9.235.45 --maximum_startup_concurrency=90 --static_resource_list=node:10.9.235.45,1.0,accelerator_type:A100,1,CPU,90,GPU,8,memory,1559040851968,object_store_memory,200000000000 "--python_worker_command=/scratch/verl-rl/src/.venv/bin/python /scratch/verl-rl/src/.venv/lib/python3.12/site-packages/ray/_private/workers/setup_worker.py /scratch/verl-rl/src/.venv/lib/python3.12/site-packages/ray/_private/workers/default_worker.py --node-ip-address=10.9.235.45 --node-manager-port=RAY_NODE_MANAGER_PORT_PLACEHOLDER --object-store-name=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/sockets/plasma_store --raylet-name=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/sockets/raylet --redis-address=None --metrics-agent-port=0 --logging-rotate-bytes=536870912 --logging-rotate-backup-count=5 --runtime-env-agent-port=0 --gcs-address=10.252.0.208:6379 --session-name=session_2026-12-14_12-21-25_082356_5034 --temp-dir=/tmp/ray --webui=127.0.0.1:8265 --cluster-id=280b3903117677ea7822e75f1435741031c4b3538f77e27218718382 RAY_WORKER_DYNAMIC_OPTION_PLACEHOLDER" --java_worker_command= --cpp_worker_command= --native_library_path=/scratch/verl-rl/src/.venv/lib/python3.12/site-packages/ray/cpp/lib --temp_dir=/tmp/ray --session_dir=/tmp/ray/session_2026-12-14_12-21-25_082356_5034 --log_dir=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/logs --resource_dir=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/runtime_resources --metrics-agent-port=0 --metrics_export_port=0 --runtime_env_agent_port=0 --object_store_memory=200000000000 --plasma_directory=/dev/shm --fallback_directory=/tmp/ray/session_2026-12-14_12-21-25_082356_5034 --ray-debugger-external=0 --gcs-address=10.252.0.208:6379 --session-name=session_2026-12-14_12-21-25_082356_5034 "--labels={\"ray.io/accelerator-type\": \"A100\"}" --cluster-id=280b3903117677ea7822e75f1435741031c4b3538f77e27218718382 --stdout_filepath=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/logs/raylet.out --stderr_filepath=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/logs/raylet.err --num_prestart_python_workers=90 "--dashboard_agent_command=/scratch/verl-rl/src/.venv/bin/python -u /scratch/verl-rl/src/.venv/lib/python3.12/site-packages/ray/dashboard/agent.py --node-id=eb49ab2f17bc2f3925b4198e49cea57c1ea55d4db434e2ef6816c12a --node-ip-address=10.9.235.45 --metrics-export-port=0 --grpc-port=0 --listen-port=52365 --node-manager-port=RAY_NODE_MANAGER_PORT_PLACEHOLDER --object-store-name=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/sockets/plasma_store --raylet-name=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/sockets/raylet --temp-dir=/tmp/ray --session-dir=/tmp/ray/session_2026-12-14_12-21-25_082356_5034 --log-dir=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/logs --logging-rotate-bytes=536870912 --logging-rotate-backup-count=5 --session-name=session_2026-12-14_12-21-25_082356_5034 --gcs-address=10.252.0.208:6379 --cluster-id-hex=280b3903117677ea7822e75f1435741031c4b3538f77e27218718382 --stdout-filepath=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/logs/dashboard_agent.out --stderr-filepath=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/logs/dashboard_agent.err --logging-filename=dashboard_agent.log" "--runtime_env_agent_command=/scratch/verl-rl/src/.venv/bin/python -u /scratch/verl-rl/src/.venv/lib/python3.12/site-packages/ray/_private/runtime_env/agent/main.py --node-id=eb49ab2f17bc2f3925b4198e49cea57c1ea55d4db434e2ef6816c12a --node-ip-address=10.9.235.45 --runtime-env-agent-port=0 --session-dir=/tmp/ray/session_2026-12-14_12-21-25_082356_5034 --gcs-address=10.252.0.208:6379 --cluster-id-hex=280b3903117677ea7822e75f1435741031c4b3538f77e27218718382 --runtime-env-dir=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/runtime_resources --logging-rotate-bytes=536870912 --logging-rotate-backup-count=5 --log-dir=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/logs --temp-dir=/tmp/ray --stdout-filepath=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/logs/runtime_env_agent.out --stderr-filepath=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/logs/runtime_env_agent.err --logging-filename=runtime_env_agent.log"[22m[26m` [2m(via SIGTERM)[22m[26m
+2026-12-15 18:56:33,742	INFO scripts.py:1451 -- 1/1 stopped.2026-12-15 18:56:33,745	VINFO scripts.py:1421 -- Send termination request to `[1m/scratch/verl-rl/src/.venv/bin/python -u /scratch/verl-rl/src/.venv/lib/python3.12/site-packages/ray/_private/log_monitor.py --session-dir=/tmp/ray/session_2026-12-14_12-21-25_082356_5034 --logs-dir=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/logs --gcs-address=10.252.0.208:6379 --node-ip-address=10.9.235.45 --logging-rotate-bytes=536870912 --logging-rotate-backup-count=5 --stdout-filepath=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/logs/log_monitor.out --stderr-filepath=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/logs/log_monitor.err[22m[26m` [2m(via SIGTERM)[22m[26m
+2026-12-15 18:56:33,747	VINFO scripts.py:1421 -- Send termination request to `[1m/scratch/verl-rl/src/.venv/bin/python -u /scratch/verl-rl/src/.venv/lib/python3.12/site-packages/ray/_private/log_monitor.py --session-dir=/tmp/ray/session_2026-12-14_12-21-25_082356_5034 --logs-dir=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/logs --gcs-address=10.252.0.208:6379 --node-ip-address=10.9.235.45 --logging-rotate-bytes=536870912 --logging-rotate-backup-count=5 --stdout-filepath=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/logs/log_monitor.out --stderr-filepath=/tmp/ray/session_2026-12-14_12-21-25_082356_5034/logs/log_monitor.err[22m[26m` [2m(via SIGTERM)[22m[26m
+2026-12-15 18:56:33,756	INFO scripts.py:1451 -- 1/1 stopped.2026-12-15 18:56:33,759	SUCC scripts.py:1496 -- [32mStopped all 2 Ray processes.[39m

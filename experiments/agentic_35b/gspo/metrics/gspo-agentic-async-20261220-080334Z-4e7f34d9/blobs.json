@@ -1,0 +1,17 @@
+{
+ "account": "yourstorageaccount",
+ "container": "YOUR_CONTAINER",
+ "prefix": "USER/exp/verl-batch/gspo-agentic-async-20261220-080334Z-4e7f34d9",
+ "blobs": [
+  {
+   "mtime": "2026-12-22T02:08:41+00:00",
+   "name": "USER/exp/verl-batch/gspo-agentic-async-20261220-080334Z-4e7f34d9/artifacts/nodes/021068f978cd1678cc9f3d624e1793f94c2ed7997d91c2319f53d831/metrics/metrics.jsonl",
+   "size": 631497
+  },
+  {
+   "mtime": "2026-12-20T08:03:44+00:00",
+   "name": "USER/exp/verl-batch/gspo-agentic-async-20261220-080334Z-4e7f34d9/config/run-identity.json",
+   "size": 1499
+  }
+ ]
+}

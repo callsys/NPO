@@ -1,0 +1,32 @@
+{
+ "account": "yourstorageaccount",
+ "container": "YOUR_CONTAINER",
+ "prefix": "USER/exp/verl-batch/sc-dapo-aime-async-aml-fa242b469600b94ab2e08c8f",
+ "blobs": [
+  {
+   "mtime": "2026-12-20T16:03:16+00:00",
+   "name": "USER/exp/verl-batch/sc-dapo-aime-async-aml-fa242b469600b94ab2e08c8f/artifacts/nodes/0ac5c6c7b477c5792b688d8cf3a9b80df83c711f717c8bb64ff92c78/metrics/metrics.jsonl",
+   "size": 27890
+  },
+  {
+   "mtime": "2026-12-20T17:25:49+00:00",
+   "name": "USER/exp/verl-batch/sc-dapo-aime-async-aml-fa242b469600b94ab2e08c8f/artifacts/nodes/1fb3e7d067847dec0aa24d81a297544c8a12a7142eb792c9f31cb04d/metrics/metrics.jsonl",
+   "size": 14064
+  },
+  {
+   "mtime": "2026-12-20T20:34:22+00:00",
+   "name": "USER/exp/verl-batch/sc-dapo-aime-async-aml-fa242b469600b94ab2e08c8f/artifacts/nodes/2901b3e2a45834c79b3abbe5eefdf9e94119119a06f2a04e221615b1/metrics/metrics.jsonl",
+   "size": 45931
+  },
+  {
+   "mtime": "2026-12-21T06:23:26+00:00",
+   "name": "USER/exp/verl-batch/sc-dapo-aime-async-aml-fa242b469600b94ab2e08c8f/artifacts/nodes/6269cfd62b5a97216d8ac17c854b5f8fdcd6c0188dae7d645fb294d0/metrics/metrics.jsonl",
+   "size": 282060
+  },
+  {
+   "mtime": "2026-12-20T14:16:08+00:00",
+   "name": "USER/exp/verl-batch/sc-dapo-aime-async-aml-fa242b469600b94ab2e08c8f/config/run-identity.json",
+   "size": 2008
+  }
+ ]
+}

@@ -1,0 +1,17 @@
+{
+ "account": "yourstorageaccount",
+ "container": "YOUR_CONTAINER",
+ "prefix": "USER/exp/verl-batch/bpo-paper-countdown-async-20261214-122111Z-bcb674bd",
+ "blobs": [
+  {
+   "mtime": "2026-12-15T18:56:25+00:00",
+   "name": "USER/exp/verl-batch/bpo-paper-countdown-async-20261214-122111Z-bcb674bd/artifacts/nodes/731c79fdfeea53bafca6ba2f1530e09e8132c1f2674249d4e4860fdd/metrics/metrics.jsonl",
+   "size": 363838
+  },
+  {
+   "mtime": "2026-12-14T12:21:22+00:00",
+   "name": "USER/exp/verl-batch/bpo-paper-countdown-async-20261214-122111Z-bcb674bd/config/run-identity.json",
+   "size": 1152
+  }
+ ]
+}

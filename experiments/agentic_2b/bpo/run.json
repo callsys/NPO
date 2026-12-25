@@ -1,0 +1,17 @@
+{
+ "table": "agentic_2b",
+ "method": "BPO",
+ "experiment": "qwen35-2b-agentic-nothink-fp4-640u-bpo-paper-r2",
+ "image": "YOUR_NAMESPACE/nvpt_2602_v9:safe",
+ "image_digest": "sha256:f9ec2e803a69de70680cea775282e0e94019caf5d669c65d14175ed897fd39f7",
+ "packaged_data": false,
+ "unified_env": {
+  "ROLLOUT_MAX_NUM_BATCHED_TOKENS": "32768"
+ },
+ "platform_attempt_logs": [
+  "std_log_process_0.txt"
+ ],
+ "training_runs": [
+  "bpo-paper-agentic-async-20261216-124929Z-e570095a"
+ ]
+}

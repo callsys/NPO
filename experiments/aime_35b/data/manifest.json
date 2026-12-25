@@ -1,0 +1,36 @@
+{
+  "source_rows": 1791700,
+  "source_ids": 17917,
+  "unique_texts": 17398,
+  "normalized_problems": 17188,
+  "conflicting_answers": 12,
+  "held_out_overlaps": 1,
+  "train": 17175,
+  "evaluation": {
+    "aime2024": 30,
+    "aime2025": 30,
+    "aime2026": 30
+  },
+  "sources": {
+    "dapo.parquet": {
+      "url": "https://huggingface.co/datasets/BytedTsinghua-SIA/DAPO-Math-17k/resolve/65877096c24ffa7abc4e4fa5edb95cf3413a5674/data/dapo-math-17k.parquet",
+      "sha256": "534375d6bb8630d22ab46a56e11f2ffec1d288d8f7d04099bc82d68948705941"
+    },
+    "aime24.parquet": {
+      "url": "https://huggingface.co/datasets/math-ai/aime24/resolve/83a7f387baaa524a8bda0022eac0541582297103/test-00000-of-00001.parquet",
+      "sha256": "2602156eb2a0ab64393dc46617a3bfee3451ae3c985a7ea6ac2b55436e094a38"
+    },
+    "aime25.jsonl": {
+      "url": "https://huggingface.co/datasets/math-ai/aime25/resolve/563bb8404243c5f09de6ec262f2db674fe5bce9b/test.jsonl",
+      "sha256": "b4e273c02d3e7fe1b74b59eae768fc8230bfb0f79539890cb56f4361caac0331"
+    },
+    "aime26.jsonl": {
+      "url": "https://huggingface.co/datasets/math-ai/aime26/resolve/79037aebdb6580008fb960d17cb21fd3099083e3/aime2026.jsonl",
+      "sha256": "52822957957a3f577d1e9706c36a66a8108a3f99b6aff424cfb72dff0094a9ee"
+    }
+  },
+  "files": {
+    "eval.parquet": "b38bd278c59dab858bb930b8774ef4a7cc5082f7550dc4eeab245b1348f8b63b",
+    "train.parquet": "01e9d5d0b347e9accc3e96d94c91b75c4009b55bbf6674518b0546638d05ad23"
+  }
+}

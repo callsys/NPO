@@ -1,0 +1,17 @@
+{
+ "account": "yourstorageaccount",
+ "container": "YOUR_CONTAINER",
+ "prefix": "USER/exp/verl-batch/bpo-paper-dapo-aime-async-aml-09fad44ab98d56696d4f1ac4",
+ "blobs": [
+  {
+   "mtime": "2026-12-21T08:17:42+00:00",
+   "name": "USER/exp/verl-batch/bpo-paper-dapo-aime-async-aml-09fad44ab98d56696d4f1ac4/artifacts/nodes/e9a145f9c77fc5a18dd620f38a580a7571d27eb784780220306f864f/metrics/metrics.jsonl",
+   "size": 295783
+  },
+  {
+   "mtime": "2026-12-20T19:08:13+00:00",
+   "name": "USER/exp/verl-batch/bpo-paper-dapo-aime-async-aml-09fad44ab98d56696d4f1ac4/config/run-identity.json",
+   "size": 2015
+  }
+ ]
+}

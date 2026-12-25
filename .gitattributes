@@ -1,0 +1,2 @@
+# Keep every file byte-identical on checkout: logs and sources are compared by hash.
+* -text

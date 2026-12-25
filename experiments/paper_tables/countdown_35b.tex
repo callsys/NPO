@@ -1,0 +1,16 @@
+\begin{tabular}{lccc}
+\toprule
+Algorithm & Pass@1 (\%) $\uparrow$ & Best@8 (\%) $\uparrow$ & $\Delta\mathrm{PPL}$ $\downarrow$ \\
+\midrule
+Base Model ($\pi_0$) & 2.76 & 12.47 & $0.00$ \\
+\midrule
+GRPO~\citep{shao2024deepseekmath} & 65.28 & 81.63 & $+0.25$ \\
+GRPO\norecomp & 36.91 & 43.15 & $+0.79$ \\
+GSPO~\citep{zheng2025gspo} & 68.16 & 87.09 & $-0.02$ \\
+SC~\citep{scorecentering2026} & 60.50 & 68.41 & $+0.48$ \\
+TIS-SC~\citep{scorecentering2026} & 52.29 & 73.02 & $+0.12$ \\
+BPO~\citep{bpo2026} & 35.45 & 64.39 & $+0.31$ \\
+\midrule
+\Ours\ (Ours) & \textbf{83.98} & \textbf{91.73} & $\mathbf{-0.04}$ \\
+\bottomrule
+\end{tabular}

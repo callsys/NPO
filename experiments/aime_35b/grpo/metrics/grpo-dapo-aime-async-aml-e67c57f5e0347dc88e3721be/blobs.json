@@ -1,0 +1,17 @@
+{
+ "account": "yourstorageaccount",
+ "container": "YOUR_CONTAINER",
+ "prefix": "USER/exp/verl-batch/grpo-dapo-aime-async-aml-e67c57f5e0347dc88e3721be",
+ "blobs": [
+  {
+   "mtime": "2026-12-21T07:55:34+00:00",
+   "name": "USER/exp/verl-batch/grpo-dapo-aime-async-aml-e67c57f5e0347dc88e3721be/artifacts/nodes/0b90a35b23719fbe739524295ec0b179ac052599d6c7c335a803029d/metrics/metrics.jsonl",
+   "size": 342418
+  },
+  {
+   "mtime": "2026-12-20T14:29:29+00:00",
+   "name": "USER/exp/verl-batch/grpo-dapo-aime-async-aml-e67c57f5e0347dc88e3721be/config/run-identity.json",
+   "size": 2010
+  }
+ ]
+}

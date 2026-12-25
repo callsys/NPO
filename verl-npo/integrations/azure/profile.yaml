@@ -1,0 +1,29 @@
+storage:
+  account: yourstorageaccount
+  container: data
+  prefix: USER/exp/verl
+  auth: addfblob
+  token_service: http://YOUR_TOKEN_SERVICE/api
+
+local_root: /root/exp
+sync_interval: 1800
+transfer_timeout: 3600
+transfer_attempts: 3
+keep_local_checkpoints: 2
+save_freq: 10
+
+wandb:
+  entity: YOUR_WANDB_ENTITY
+  project: YOUR_PROJECT
+  mode: online
+
+mounts:
+  - account: yourstorageaccount
+    container: data
+    path: /mnt/yourstorageaccount
+  - account: YOUR_RESOURCE_GROUP
+    container: YOUR_CONTAINER
+    path: /mnt/YOUR_RESOURCE_GROUP/YOUR_CONTAINER
+  - account: yourstorageaccount
+    container: USER
+    path: /mnt/USER

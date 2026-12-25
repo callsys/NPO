@@ -1,0 +1,15 @@
+{
+ "table": "countdown_35b",
+ "method": "SC",
+ "experiment": "qwen36-35b-std-fp4-3200u-sc-r3",
+ "image": "YOUR_NAMESPACE/nvpt_2602_v9:safe",
+ "image_digest": "sha256:f9ec2e803a69de70680cea775282e0e94019caf5d669c65d14175ed897fd39f7",
+ "packaged_data": false,
+ "unified_env": {},
+ "platform_attempt_logs": [
+  "std_log_process_0.txt"
+ ],
+ "training_runs": [
+  "sc-countdown-async-20261214-112133Z-45540a4a"
+ ]
+}

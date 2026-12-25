@@ -1,0 +1,13 @@
+export > /home/aiscuser/azureml_job_env.sh
+sudo -n mkdir -p /etc/profile.d
+sudo -n cp /home/aiscuser/azureml_job_env.sh /etc/profile.d/azureml_job_env.sh
+echo "cd $AZUREML_CR_EXECUTION_WORKING_DIR_PATH" > /home/aiscuser/.profile
+cat << 'EOM' >> /home/aiscuser/.profile
+# print some basic useful information at the top of ssh sessions
+echo ""You are using Common Runtime 🎉""
+echo """"
+echo ""You are currently in \$AZUREML_CR_EXECUTION_WORKING_DIR_PATH=$AZUREML_CR_EXECUTION_WORKING_DIR_PATH""
+echo """"
+echo ""Job Executions will run from here, your code Snapshot is here as well 🏡""
+echo ""You can stream logs to the Run in portal by writing them to the '\$AZUREML_CR_EXECUTION_WORKING_DIR_PATH/user_logs' folder.""
+EOM

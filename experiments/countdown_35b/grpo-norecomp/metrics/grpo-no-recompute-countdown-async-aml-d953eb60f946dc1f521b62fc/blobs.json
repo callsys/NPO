@@ -1,0 +1,22 @@
+{
+ "account": "yourstorageaccount",
+ "container": "YOUR_CONTAINER",
+ "prefix": "USER/exp/verl-batch/grpo-no-recompute-countdown-async-aml-d953eb60f946dc1f521b62fc",
+ "blobs": [
+  {
+   "mtime": "2026-12-22T15:53:29+00:00",
+   "name": "USER/exp/verl-batch/grpo-no-recompute-countdown-async-aml-d953eb60f946dc1f521b62fc/artifacts/nodes/908db8a963301449c7ef60905296a226c2b23de275153b281551a167/metrics/metrics.jsonl",
+   "size": 101792
+  },
+  {
+   "mtime": "2026-12-22T05:19:47+00:00",
+   "name": "USER/exp/verl-batch/grpo-no-recompute-countdown-async-aml-d953eb60f946dc1f521b62fc/artifacts/nodes/9983c211e85f8a04dc1181bb3f4c00ceb11758cbc970066c54503e7b/metrics/metrics.jsonl",
+   "size": 274981
+  },
+  {
+   "mtime": "2026-12-21T20:31:02+00:00",
+   "name": "USER/exp/verl-batch/grpo-no-recompute-countdown-async-aml-d953eb60f946dc1f521b62fc/config/run-identity.json",
+   "size": 1706
+  }
+ ]
+}

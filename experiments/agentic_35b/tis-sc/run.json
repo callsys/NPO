@@ -1,0 +1,16 @@
+{
+ "table": "agentic_35b",
+ "method": "TIS-SC",
+ "experiment": "qwen36-35b-agentic4k-3200u-tis-sc-1219-r2",
+ "image": "YOUR_NAMESPACE/nvpt_2611_v1:safe",
+ "image_digest": "sha256:f571e25dc6c95c48710ddbb03bc4db58f8ebd3e31a97307d4aeb4dc1bc2fdf8c",
+ "packaged_data": false,
+ "unified_env": {},
+ "platform_attempt_logs": [
+  "retry_001/std_log_process_0.txt",
+  "std_log_process_0.txt"
+ ],
+ "training_runs": [
+  "tis-sc-agentic-async-aml-9116ac760f33657c0fc03132"
+ ]
+}
