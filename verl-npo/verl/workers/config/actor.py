@@ -121,10 +121,6 @@ class PolicyLossConfig(BaseConfig):
     npo_ema_snr_scale: float = 0.0
     npo_ema_spectral_k: float = 0.0
     npo_decoupled_pull: float = 0.0
-    tba_beta: float = 0.005
-    tba_is_clip_low: float = 0.0
-    tba_is_clip_high: float = 8.0
-    tba_ref_reset_every: int = 50
     rollout_correction: RolloutCorrectionConfig = field(default_factory=RolloutCorrectionConfig)
 
     def __post_init__(self):
@@ -159,14 +155,6 @@ class PolicyLossConfig(BaseConfig):
             raise ValueError("policy_loss.npo_ema_spectral_k must be finite and non-negative.")
         if not math.isfinite(self.npo_decoupled_pull) or not 0 <= self.npo_decoupled_pull < 1:
             raise ValueError("policy_loss.npo_decoupled_pull must be finite and in [0, 1).")
-        if not math.isfinite(self.tba_beta) or self.tba_beta < 0:
-            raise ValueError("policy_loss.tba_beta must be finite and non-negative.")
-        if not math.isfinite(self.tba_is_clip_low) or self.tba_is_clip_low < 0:
-            raise ValueError("policy_loss.tba_is_clip_low must be finite and non-negative.")
-        if not math.isfinite(self.tba_is_clip_high) or self.tba_is_clip_high < self.tba_is_clip_low:
-            raise ValueError("policy_loss.tba_is_clip_high must be finite and >= tba_is_clip_low.")
-        if not isinstance(self.tba_ref_reset_every, int) or self.tba_ref_reset_every < 0:
-            raise ValueError("policy_loss.tba_ref_reset_every must be a non-negative integer.")
         valid_scopes = (
             "sequence",
             "token",

@@ -64,7 +64,7 @@ def committed_repo(tmp_path_factory):
     return root
 
 
-@pytest.mark.parametrize("algo", ["sc", "tis-sc", "bpo-sampler", "bpo-trainer", "bpo-v2", "bpo-v2-alpha"])
+@pytest.mark.parametrize("algo", ["sc", "tis-sc", "npo", "bpo-paper"])
 def test_training_package_is_self_contained_and_selects_the_algorithm(committed_repo, tmp_path, algo):
     out = tmp_path / "job"
     subprocess.run(
@@ -119,10 +119,10 @@ def test_training_package_is_self_contained_and_selects_the_algorithm(committed_
     assert config.data.train_batch_size == 32 and config.data.gen_batch_size == 32
     assert config.actor_rollout_ref.actor.ulysses_sequence_parallel_size == 1
     assert config.actor_rollout_ref.actor.ppo_max_token_len_per_gpu == 24576
-    assert (policy.loss_mode == "npo") == algo.startswith("bpo")
-    assert (policy.npo_scope == "token") == algo.startswith("bpo-v2")
-    assert policy.npo_anchor_mix == (0.5 if algo == "bpo-v2-alpha" else 1.0)
-    assert not config.algorithm.norm_adv_by_std_in_grpo
+    assert policy.loss_mode == {"sc": "bypass_mode", "tis-sc": "bypass_mode", "npo": "npo", "bpo-paper": "bpo"}[algo]
+    if algo == "npo":
+        assert (policy.npo_beta, policy.npo_alpha) == (0.99, 0.9)
+    assert config.algorithm.norm_adv_by_std_in_grpo == (algo == "bpo-paper")
 
 
 def test_training_package_requires_committed_sources_and_a_known_algorithm(committed_repo, tmp_path):
@@ -200,8 +200,8 @@ def test_countdown_package(committed_repo, tmp_path):
 )
 def test_countdown_mismatch_presets(committed_repo, tmp_path, env, sync_every, noise, steps, suffix):
     script = str(committed_repo / "amlt/rl/train/prepare.sh")
-    subprocess.run(["bash", script, "bpo-v2"], env={**os.environ, "TASK": "countdown", **env}, check=True, cwd=tmp_path)
-    (out,) = tmp_path.glob("amlt-rl-bpo-v2-*")
+    subprocess.run(["bash", script, "sc"], env={**os.environ, "TASK": "countdown", **env}, check=True, cwd=tmp_path)
+    (out,) = tmp_path.glob("amlt-rl-sc-*")
     assert out.name.endswith(suffix)
     job = (out / "job.yaml").read_text()
     assert f'SAMPLER_SYNC_EVERY: "{sync_every}"' in job and f'SAMPLER_NOISE_SCALE: "{noise}"' in job
@@ -217,7 +217,7 @@ def test_countdown_mismatch_presets(committed_repo, tmp_path, env, sync_every, n
 def test_smoke_package_and_image_allowlist(committed_repo, tmp_path):
     script = str(committed_repo / "amlt/rl/train/prepare.sh")
     out = tmp_path / "smoke"
-    subprocess.run(["bash", script, "bpo-v2", str(out)], env={**os.environ, "SMOKE": "1"}, check=True)
+    subprocess.run(["bash", script, "sc", str(out)], env={**os.environ, "SMOKE": "1"}, check=True)
     job = (out / "job.yaml").read_text()
     assert 'NNODES: "2"' in job and "sku: 2x80G8-A100-IB-NvLink" in job and "name: rl-dapo-smoke" in job
     assert 'EXTRA_OVERRIDES: "data.train_batch_size=32 data.gen_batch_size=32"' in job
@@ -286,7 +286,7 @@ def load_cluster():
     "env,message",
     [
         ({"ALGO": "bpo"}, "ALGO must be one of"),
-        ({"ALGO": "bpo-v2", "RESUME_RUN": "sc-dapo-20261201-000000Z-0a1b2c3d", "RESUME_STEP": "10"}, "not trained"),
+        ({"ALGO": "npo", "RESUME_RUN": "sc-dapo-20261201-000000Z-0a1b2c3d", "RESUME_STEP": "10"}, "not trained"),
         ({"ALGO": "sc", "TASK": "gsm8k"}, "TASK must be one of"),
         (
             {"ALGO": "sc", "TASK": "countdown", "RESUME_RUN": "sc-dapo-20261201-000000Z-0a1b2c3d", "RESUME_STEP": "10"},
@@ -342,7 +342,7 @@ def test_resume_is_bound_to_the_settings_that_define_the_experiment(monkeypatch,
     cluster = load_cluster()
     (tmp_path / "SOURCE_REVISION").write_text("aaaa\n")
     settings = {
-        "ALGO": "bpo-v2",
+        "ALGO": "npo",
         "NPO_ANCHOR_MIX": "0.5",
         "TIS_THRESHOLD": "2.0",
         "EXTRA_OVERRIDES": "",
@@ -357,13 +357,13 @@ def test_resume_is_bound_to_the_settings_that_define_the_experiment(monkeypatch,
     blob = FakeBlob()
     cluster.bind_identity(blob, "")
     recorded = blob.objects[cluster.IDENTITY_KEY]
-    assert recorded["ALGO"] == "bpo-v2" and recorded["source_revision"] == "aaaa"
+    assert recorded["ALGO"] == "npo" and recorded["source_revision"] == "aaaa"
     # Run length is not part of the identity: an unchanged resume passes.
     monkeypatch.setenv("TOTAL_STEPS", "400")
-    cluster.bind_identity(blob, "bpo-v2-dapo-x")
+    cluster.bind_identity(blob, "npo-dapo-x")
     # Same ALGO and run name, but the effective objective or its inputs change.
     changes = {
-        "EXTRA_OVERRIDES": "actor_rollout_ref.actor.policy_loss.npo_scope=sequence",
+        "EXTRA_OVERRIDES": "actor_rollout_ref.actor.policy_loss.npo_alpha=0.5",
         "NPO_ANCHOR_MIX": "0.2",
         "MODEL_BLOB_DIR": "https://a/other-model",
         "NNODES": "8",
@@ -371,17 +371,17 @@ def test_resume_is_bound_to_the_settings_that_define_the_experiment(monkeypatch,
     for key, value in changes.items():
         monkeypatch.setenv(key, value)
         with pytest.raises(ValueError, match=f"Resume would change the experiment.*{key}"):
-            cluster.bind_identity(blob, "bpo-v2-dapo-x")
+            cluster.bind_identity(blob, "npo-dapo-x")
         monkeypatch.setenv(key, settings[key])
     assert blob.objects[cluster.IDENTITY_KEY] == recorded  # a refused resume never rewrites the record
     # A different source revision is reported, not refused.
     (tmp_path / "SOURCE_REVISION").write_text("bbbb\n")
     capsys.readouterr()
-    cluster.bind_identity(blob, "bpo-v2-dapo-x")
+    cluster.bind_identity(blob, "npo-dapo-x")
     assert "RESUME_SOURCE_CHANGED aaaa -> bbbb" in capsys.readouterr().out
     # A run without a record cannot be verified.
     with pytest.raises(RuntimeError, match="cannot be verified"):
-        cluster.bind_identity(FakeBlob(), "bpo-v2-dapo-x")
+        cluster.bind_identity(FakeBlob(), "npo-dapo-x")
 
 
 

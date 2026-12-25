@@ -107,8 +107,6 @@ def ppo_loss(config: ActorConfig, model_output, data: TensorDict, dp_group=None)
         fields.append("rollout_is_weights")
     if "ref_log_prob" in data:
         fields.append("ref_log_prob")
-    if "tba_centered_log_lambda_ref" in data:
-        fields.append("tba_centered_log_lambda_ref")
     data = data.select(*fields).to_padded_tensor()
 
     response_mask = data["response_mask"].to(bool)
@@ -169,13 +167,6 @@ def ppo_loss(config: ActorConfig, model_output, data: TensorDict, dp_group=None)
                 policy_loss_kwargs["npo_sampler_entropy"] = no_padding_2_padding(
                     model_output["npo_sampler_entropy"], original_data
                 )
-        if "uid" in original_data:
-            policy_loss_kwargs["npo_uids"] = original_data["uid"]
-    elif loss_mode == "tba":
-        if "ref_log_prob" in data:
-            policy_loss_kwargs["ref_log_prob"] = data["ref_log_prob"]
-        if "tba_centered_log_lambda_ref" in data:
-            policy_loss_kwargs["tba_centered_log_lambda_ref"] = data["tba_centered_log_lambda_ref"]
         if "uid" in original_data:
             policy_loss_kwargs["npo_uids"] = original_data["uid"]
     pg_loss, pg_metrics = policy_loss_fn(

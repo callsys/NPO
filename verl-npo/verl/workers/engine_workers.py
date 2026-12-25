@@ -984,23 +984,6 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
                         # Standard Polyak EMA: ref_param <- beta * ref_param + (1 - beta) * actor_param.
                         ref_p.data.mul_(ema_decay).add_(act_data, alpha=1.0 - ema_decay)
 
-        # TBA / TBA' periodic reference-policy hard reset (arXiv:2503.18929v2, Sec 6 & App D):
-        # Every rho = tba_ref_reset_every update_actor calls, copy current actor weights into ref.
-        tba_reset_every = int(policy.get("tba_ref_reset_every", 0) or 0)
-        if (
-            policy.get("loss_mode") == "tba"
-            and tba_reset_every > 0
-            and hasattr(self, "ref")
-            and self.ref is not None
-        ):
-            self._tba_ref_reset_call_count = getattr(self, "_tba_ref_reset_call_count", 0) + 1
-            if self._tba_ref_reset_call_count % tba_reset_every == 0:
-                with torch.no_grad():
-                    actor_params = dict(self.actor.engine.module.named_parameters())
-                    for name, ref_p in self.ref.engine.module.named_parameters():
-                        act_p = actor_params.get(name)
-                        if act_p is not None and ref_p.shape == act_p.shape:
-                            ref_p.data.copy_(act_p.data.to(device=ref_p.device, dtype=ref_p.dtype))
         return output.cpu() if output is not None else None
 
     @register(dispatch_mode=Dispatch.ONE_TO_ALL)

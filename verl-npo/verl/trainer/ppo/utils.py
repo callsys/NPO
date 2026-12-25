@@ -82,8 +82,7 @@ def need_reference_policy(
     actor = config.actor_rollout_ref.actor
     policy = actor.get("policy_loss") or {}
     dual_anchor = policy.get("loss_mode") == "npo" and policy.get("npo_anchor_mix", 1.0) < 1
-    tba_ref = policy.get("loss_mode") == "tba" and float(policy.get("tba_beta", 0.005)) > 0.0
-    return config.algorithm.get("use_kl_in_reward", False) or actor.use_kl_loss or dual_anchor or tba_ref
+    return config.algorithm.get("use_kl_in_reward", False) or actor.use_kl_loss or dual_anchor
 
 
 def need_teacher_policy(

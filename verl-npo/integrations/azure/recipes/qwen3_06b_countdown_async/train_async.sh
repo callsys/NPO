@@ -6,9 +6,7 @@
 #   - 1 sync cycle    = WEIGHT_SYNC_EVERY_UPDATES policy updates
 #
 # Knobs (all tunable via environment variables):
-#   ALGO                      Algorithm preset (sc, tis-sc, bpo-trainer, bpo-v2, rb-bpo-v2,
-#                             ema-bpo-v2, bpo-v3, bpo-v3-spectral, bpo-v3-ada,
-#                             bpo-v3-snr, bpo-v3-decoupled, grpo)
+#   ALGO                      Algorithm preset (npo, grpo, grpo-no-recompute, gspo, sc, tis-sc, bpo-paper)
 #   TOTAL_POLICY_UPDATES      Total optimizer.step() updates across the run (default: 1920)
 #   PROMPTS_PER_UPDATE        Prompts per optimizer.step() (default: 16; x8 = 128 trajectories)
 #   WEIGHT_SYNC_EVERY_UPDATES Policy updates between rollout weight syncs (default: 16; staleness knob)

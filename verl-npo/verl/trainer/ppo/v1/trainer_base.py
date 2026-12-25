@@ -1790,30 +1790,6 @@ class PPOTrainer(ABC):
             )
             if policy.get("npo_anchor", "sampler") == "trainer" and not pure_ref_single_anchor:
                 return self._compute_npo_anchor(batch, metrics)
-            if policy.get("loss_mode") == "tba" and float(policy.get("tba_beta", 0.005)) > 0.0:
-                metadata = {
-                    "calculate_entropy": False,
-                    "compute_loss": False,
-                    "temperature": self.config.actor_rollout_ref.rollout.temperature,
-                }
-                previous = {key: batch.extra_info[key] for key in metadata if key in batch.extra_info}
-                batch.extra_info.update(metadata)
-                try:
-                    output = self.actor_rollout_wg.compute_log_prob(batch)
-                    assert len(output) == len(batch)
-                finally:
-                    for key in metadata:
-                        batch.extra_info.pop(key, None)
-                    batch.extra_info.update(previous)
-                tba_data = tq.kv_batch_get(
-                    keys=batch.keys, partition_id=batch.partition_id, select_fields=["log_probs", "response_mask"]
-                )
-                tba_data["tba_cur_log_prob"] = response_from_nested(
-                    tba_data.pop("log_probs"), tba_data["response_mask"]
-                )
-                tq.kv_batch_put(
-                    keys=batch.keys, partition_id=batch.partition_id, fields=tba_data.select("tba_cur_log_prob")
-                )
             return batch
 
         # 1. compute log probs
@@ -1945,10 +1921,6 @@ class PPOTrainer(ABC):
     def _compute_advantage(self, batch: KVBatchMeta, metrics: dict) -> KVBatchMeta:
         """Compute the advantage of the batch."""
         fields = ["uid", "response_mask", "rm_scores", "rollout_log_probs", "old_log_probs", "ref_log_prob"]
-        policy = self.config.get("actor_rollout_ref", {}).get("actor", {}).get("policy_loss", {})
-        use_tba_group_kl = policy.get("loss_mode") == "tba" and float(policy.get("tba_beta", 0.005)) > 0.0
-        if use_tba_group_kl:
-            fields.append("tba_cur_log_prob")
         if self.use_critic:
             fields.append("values")
         data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=fields)
@@ -1957,22 +1929,6 @@ class PPOTrainer(ABC):
         data = DataProto(batch=data.to_padded_tensor())
         data.batch["token_level_scores"] = data.batch["rm_scores"]
         data.non_tensor_batch["uid"] = np.array(data.batch.pop("uid").tolist(), dtype=object)
-
-        buffer = self.config.algorithm.get("dapo_overlong_buffer", 0)
-        if buffer:
-            # Count policy tokens only, including for multi-turn trajectories with observation gaps.
-            mask = data.batch["response_mask"].bool()
-            limit = self.config.data.max_response_length
-            if not 0 < buffer <= limit:
-                raise ValueError(f"Invalid DAPO overlong buffer {buffer} for response limit {limit}")
-            lengths = mask.sum(dim=-1)
-            penalty = -((lengths - (limit - buffer)) / buffer).clamp(0, 1)
-            positions = torch.arange(mask.shape[-1], device=mask.device)
-            last = (positions * mask).amax(dim=-1, keepdim=True)
-            data.batch["token_level_scores"] = data.batch["token_level_scores"].scatter_add(
-                1, last, penalty[:, None].to(data.batch["rm_scores"].dtype)
-            )
-            metrics["training/dapo_overlong_penalty"] = penalty.mean().item()
 
         # 1. apply kl penalty to rewards
         if self.config.algorithm.use_kl_in_reward:
@@ -2009,29 +1965,6 @@ class PPOTrainer(ABC):
 
         # 4. write nested advantages and returns back to TransferQueue
         fields = ["advantages", "returns"]
-        if use_tba_group_kl:
-            # Compute exact full-prompt-group centered log(pi_theta / pi_ref) across all K rollouts per uid
-            # before micro-batch splitting / DP sharding.
-            valid_mask = data.batch["response_mask"].to(torch.bool)
-            seq_log_lambda = torch.where(
-                valid_mask,
-                (data.batch["tba_cur_log_prob"] - data.batch["ref_log_prob"]).float(),
-                0.0,
-            ).sum(dim=-1)
-            centered = torch.zeros_like(seq_log_lambda)
-            uids = data.non_tensor_batch["uid"]
-            has_resp = valid_mask.any(dim=-1)
-            groups: dict[Any, list[int]] = {}
-            for idx, uid in enumerate(uids):
-                if has_resp[idx]:
-                    groups.setdefault(uid, []).append(idx)
-            for idxs in groups.values():
-                if len(idxs) > 1:
-                    idx_t = torch.tensor(idxs, device=seq_log_lambda.device, dtype=torch.long)
-                    vals = seq_log_lambda.index_select(0, idx_t)
-                    centered[idx_t] = vals - vals.mean()
-            data.batch["tba_centered_log_lambda_ref"] = centered.unsqueeze(-1) * valid_mask.float()
-            fields.append("tba_centered_log_lambda_ref")
         if self.config.algorithm.use_kl_in_reward:
             fields.append("token_level_rewards")
         if rollout_correction:

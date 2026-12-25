@@ -120,17 +120,6 @@ policy_loss:
   # AdamW-style decoupled pull toward ref after Adam step (in [0, 1); 0 disables): actor <- (1-rho)*actor + rho*ref.
   npo_decoupled_pull: 0.0
 
-  # TBA / TBA' (Trajectory Balance with Asynchrony, arXiv:2503.18929v2, Sec 6 & App D Eq. 16):
-  # KL regularization weight beta in (r - r_bar - beta * (log Lambda - mean log Lambda)).
-  tba_beta: 0.005
-
-  # CISPO-style IS ratio clipping bounds [low, high] applied to lambda_t = pi_theta / pi_gen (0 disables IS -> pure TB Eq. 5).
-  tba_is_clip_low: 0.0
-  tba_is_clip_high: 8.0
-
-  # Reference policy hard-reset interval rho (in update_actor calls; 0 disables resetting).
-  tba_ref_reset_every: 50
-
 # Constant C in Dual-clip PPO; clips when advantage < 0 and ratio > C
 clip_ratio_c: 3.0
 

@@ -2,7 +2,7 @@
 # Qwen3-0.6B on Countdown: the Score Centering paper's small setting (arXiv:2609.20807, section B.1),
 # with the same algorithm presets as ../qwen3_4b_dapo/train_algo.sh.
 #
-#   bash train_algo.sh <grpo|sc|tis-sc|bpo-sampler|bpo-trainer|bpo-v2|bpo-v2-alpha> [--dry-run] [overrides...]
+#   bash train_algo.sh <npo|grpo|grpo-no-recompute|gspo|sc|tis-sc|bpo-paper> [--dry-run] [overrides...]
 #
 # Paper setting: 64 prompts x 8 completions = 512 sequences and ONE optimizer step per batch,
 # SGD with a fixed learning rate of 1e-2, prompt + completion capped at 512 tokens, rewards in

@@ -10,7 +10,7 @@ environment:
   registry: YOUR_REGISTRY.azurecr.io
   image: YOUR_NAMESPACE/nvpt_2602_v9:safe
   env:
-    # One of: grpo sc tis-sc bpo-sampler bpo-trainer bpo-v2 bpo-v2-alpha.
+    # One of: npo grpo grpo-no-recompute gspo sc tis-sc bpo-paper.
     # prepare.sh fills this in; see docs/algo/algorithm_gradients.md.
     ALGO: "__ALGO__"
     # dapo: Qwen3-4B on DAPO English. countdown: Qwen3-0.6B on Countdown (the Score Centering
