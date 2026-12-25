@@ -12,7 +12,6 @@ environment:
   env:
     ALGO: bpo-paper
     TASK: dapo-aime-async
-    NPO_ANCHOR_MIX: '0.0'
     TIS_THRESHOLD: '2.0'
     TOTAL_POLICY_UPDATES: '1600'
     PROMPTS_PER_UPDATE: '16'

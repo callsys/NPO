@@ -2074,8 +2074,7 @@ def compute_policy_loss_bpo(
     omega < 1 - clip_ratio_low are masked using the UNCAPPED omega. The original
     response mask remains the aggregation denominator, including masked tokens.
 
-    This is the paper's practical approximation, not its full squared trajectory
-    residual, exact score centering, or a trainer/reference-anchor variant.
+    This is the practical approximation of the BPO paper.
     """
     assert config is not None
     correction = config.policy_loss.get("rollout_correction")
@@ -2156,32 +2155,19 @@ def compute_policy_loss_npo(
     rollout_is_weights: torch.Tensor | None = None,
     npo_kl: torch.Tensor | None = None,
     npo_sampler_log_normalizer: torch.Tensor | None = None,
-    npo_anchor_log_probs: torch.Tensor | None = None,
-    npo_anchor_kl: torch.Tensor | None = None,
     npo_ref_log_probs: torch.Tensor | None = None,
     npo_ref_kl: torch.Tensor | None = None,
     npo_rb_var: torch.Tensor | None = None,
-    npo_sampler_entropy: torch.Tensor | None = None,
-    npo_uids: Any = None,
 ) -> tuple[torch.Tensor, dict[str, Any]]:
-    """Aggregate (A - sum_t[log(pi/mu) + KL_topk_tail])**2 / 2.
+    """NPO loss: sum over tokens of -A * h + Var_mu(h) / 2, divided by the token count.
 
-    phi(x)=1. The advantage is constant within each response. The whole response
-    is summed BEFORE squaring, without length normalization. The KL's value AND
-    gradient are needed: a gradient-only SC correction is not a valid input.
-    old_log_prob is the actual frozen sampler logprob from bypass mode. With
-    npo_anchor='trainer', use log(pi/pi_old) + KL(mu||pi) - KL(mu||pi_old)
-    instead; the two anchor tensors are frozen once per rollout, not per minibatch.
-    R02 adds (1-alpha)*B inside the residual, where B is the frozen centered
-    log-ratio of the local anchor to the long-term reference. The reference uses
-    the SAME sampler partition as the current policy and the local anchor.
-    token-mean divides the SUM of response losses by the global valid token count;
-    seq-mean-token-sum divides by the valid response count. Neither weights a
-    response loss by its length. Response diagnostics keep response-mean semantics.
-    npo_scope='token' (BPO-v2, trainer anchor only) keeps the same
-    per-token feedback but squares each token's residual before summing:
-    sum_t (A - h_t - (1-alpha)*b_t)**2 / 2. Its population gradient
-    equals the sequence scope's; single-sample gradients drop cross-token terms.
+    h is the sampler-centred log-ratio of the policy to the anchor on the sampled
+    token: log(pi/anchor) + KL(mu||pi) - KL(mu||anchor), evaluated on the sampler's
+    top-k + tail partition. npo_ref_log_probs and npo_ref_kl hold the anchor's two
+    terms, frozen once per rollout; npo_kl is the policy's KL term and keeps its
+    gradient. npo_rb_var is Var_{v~mu}(log(pi/anchor)(v)) on the same partition,
+    also with gradient. The advantage is constant within each response.
+    old_log_prob is the sampler logprob from bypass mode.
     """
     if config is None:
         raise ValueError("npo requires actor config.")
@@ -2199,9 +2185,6 @@ def compute_policy_loss_npo(
         raise ValueError("npo logprobs, advantages and response mask must have matching shapes.")
     if torch.is_grad_enabled() and log_prob.requires_grad and not npo_kl.requires_grad:
         raise ValueError("npo KL must retain its gradient to the current policy.")
-    alpha = config.policy_loss.get("npo_anchor_mix", 1.0)
-    if not math.isfinite(alpha) or not 0 <= alpha <= 1:
-        raise ValueError("policy_loss.npo_anchor_mix must be finite and in [0, 1].")
     valid = response_mask.bool()
     has_response = valid.any(-1)
     # FP64 only for response-sized tensors and sums, not vocabulary workspaces.
@@ -2221,112 +2204,21 @@ def compute_policy_loss_npo(
     advantage = advantage_tokens.sum(-1) / counts
     if not torch.allclose(advantage_tokens, torch.where(valid, advantage.unsqueeze(-1), 0.0), atol=1e-6, rtol=1e-6):
         raise ValueError("npo requires a response-level advantage broadcast over its valid tokens.")
-    anchor_mode = config.policy_loss.get("npo_anchor", "sampler")
-    scope = config.policy_loss.get("npo_scope", "sequence")
-    valid_scopes = (
-        "sequence",
-        "token",
-        "token_rb",
-        "token_rb_fisher",
-        "token_rb_rkl",
-        "token_rb_fkl",
-        "token_rb_js",
-        "token_rb_chi2",
-        "token_rb_he",
-        "token_rb_soft_he",
-        "token_rb_ada",
-        "token_rb_pi0_fisher",
-        "token_rb_combo",
-        "token_probl2",
-        "pmd_mean",
-        "rebel",
-        "tb_vargrad",
-        "klpo",
-        "dro_ref",
-    )
-    if scope not in valid_scopes:
-        raise ValueError(f"policy_loss.npo_scope must be one of {valid_scopes}.")
-    if scope in (
-        "token",
-        "token_rb",
-        "token_rb_fisher",
-        "token_rb_rkl",
-        "token_rb_fkl",
-        "token_rb_js",
-        "token_rb_chi2",
-        "token_rb_he",
-        "token_rb_soft_he",
-        "token_rb_ada",
-        "token_rb_pi0_fisher",
-        "token_rb_combo",
-        "token_probl2",
-    ) and anchor_mode != "trainer":
-        raise ValueError(f"npo_scope={scope!r} requires npo_anchor='trainer'.")
-    anchor_lp = None
-    anchor_kl = None
-    pure_ref_single_anchor = (
-        anchor_mode == "trainer"
-        and alpha == 0.0
-        and scope in ("sequence", "token", "token_rb")
-        and npo_anchor_log_probs is None
-        and npo_anchor_kl is None
-    )
-    if anchor_mode == "trainer" and not pure_ref_single_anchor:
-        anchors = (npo_anchor_log_probs, npo_anchor_kl)
-        if any(value is None or value.shape != log_prob.shape for value in anchors):
-            raise ValueError("NPO trainer anchor requires matching frozen logprob and KL tensors.")
-        anchor_lp, anchor_kl = [torch.where(valid, value.detach().double(), 0.0) for value in anchors]
-        if not all(torch.isfinite(value).all() for value in (anchor_lp, anchor_kl)):
-            raise ValueError("NPO trainer anchor received nonfinite values on a valid response token.")
-        # Subtract each frozen term before summing the trajectory. Identical
-        # old/current logits cancel exactly, including their top-k approximation.
-        h_tokens = (current - anchor_lp) + (kl - anchor_kl)
-    elif pure_ref_single_anchor:
-        # When alpha == 0.0 and scope does not read pi_0 independently, h_tokens + b_tokens
-        # algebraically cancels pi_0: (current - ref_lp) + (kl - ref_kl).
-        h_tokens = torch.zeros_like(current)
-    elif anchor_mode == "sampler":
-        anchor_lp, anchor_kl = sampler, torch.zeros_like(kl)
-        h_tokens = current - sampler + kl
-    else:
-        raise ValueError("policy_loss.npo_anchor must be 'sampler' or 'trainer'.")
-    h = h_tokens.sum(-1)
-    b_tokens = torch.zeros_like(h_tokens)
-    if alpha < 1:
-        references = (npo_ref_log_probs, npo_ref_kl)
-        if any(value is None or value.shape != log_prob.shape for value in references):
-            raise ValueError("NPO dual anchor requires matching frozen reference logprob and KL tensors.")
-        ref_lp, ref_kl = [torch.where(valid, value.detach().double(), 0.0) for value in references]
-        if not all(torch.isfinite(value).all() for value in (ref_lp, ref_kl)):
-            raise ValueError("NPO dual anchor received nonfinite reference values on a valid response token.")
-        if pure_ref_single_anchor:
-            b_tokens = (current - ref_lp) + (kl - ref_kl)
-        else:
-            b_tokens = (anchor_lp - ref_lp) + (anchor_kl - ref_kl)
-    b = b_tokens.sum(-1)
+    references = (npo_ref_log_probs, npo_ref_kl)
+    if any(value is None or value.shape != log_prob.shape for value in references):
+        raise ValueError("NPO requires matching frozen anchor logprob and KL tensors.")
+    ref_lp, ref_kl = [torch.where(valid, value.detach().double(), 0.0) for value in references]
+    if not all(torch.isfinite(value).all() for value in (ref_lp, ref_kl)):
+        raise ValueError("NPO received nonfinite anchor values on a valid response token.")
+    feedback_tokens = (current - ref_lp) + (kl - ref_kl)
+    feedback = feedback_tokens.sum(-1)
     batch_info = dict(config.global_batch_info)
     if batch_info.get("global_batch_size") is None and batch_info.get("dp_size", 1) == 1:
         batch_info["global_batch_size"] = has_response.sum().clamp_min(1)
-    if loss_agg_mode == "token-mean" or scope in (
-        "token",
-        "token_rb",
-        "token_rb_fisher",
-        "token_rb_rkl",
-        "token_rb_fkl",
-        "token_rb_js",
-        "token_rb_chi2",
-        "token_rb_he",
-        "token_rb_soft_he",
-        "token_rb_ada",
-        "token_rb_pi0_fisher",
-        "token_rb_combo",
-        "token_probl2",
-        "dro_ref",
-    ):
-        if batch_info.get("batch_num_tokens") is None and batch_info.get("dp_size", 1) == 1:
-            batch_info["batch_num_tokens"] = valid.sum().clamp_min(1)
-        elif batch_info.get("batch_num_tokens") is not None:
-            batch_info["batch_num_tokens"] = max(batch_info["batch_num_tokens"], 1)
+    if batch_info.get("batch_num_tokens") is None and batch_info.get("dp_size", 1) == 1:
+        batch_info["batch_num_tokens"] = valid.sum().clamp_min(1)
+    elif batch_info.get("batch_num_tokens") is not None:
+        batch_info["batch_num_tokens"] = max(batch_info["batch_num_tokens"], 1)
 
     def response_mean(value):
         return agg_loss(value.unsqueeze(-1), has_response.unsqueeze(-1), "seq-mean-token-sum", **batch_info)
@@ -2334,273 +2226,32 @@ def compute_policy_loss_npo(
     def token_mean(value):
         return agg_loss(value, valid, "token-mean", **batch_info)
 
-    if scope in (
-        "token_rb",
-        "token_rb_fisher",
-        "token_rb_rkl",
-        "token_rb_fkl",
-        "token_rb_js",
-        "token_rb_chi2",
-        "token_rb_he",
-        "token_rb_soft_he",
-        "token_rb_ada",
-        "token_rb_pi0_fisher",
-        "token_rb_combo",
-        "token_probl2",
-    ):
-        if npo_rb_var is None or npo_rb_var.shape != log_prob.shape:
-            raise ValueError(f"{scope} requires npo_rb_var with the same shape as log_prob.")
-        if torch.is_grad_enabled() and log_prob.requires_grad and not npo_rb_var.requires_grad:
-            raise ValueError(f"{scope} npo_rb_var must retain its gradient to the current policy.")
-        rb_var_tokens = torch.where(valid, npo_rb_var.double(), 0.0)
-        if not torch.isfinite(rb_var_tokens).all():
-            raise ValueError(f"{scope} received nonfinite npo_rb_var on a valid response token.")
-        feedback_tokens = h_tokens + (1 - alpha) * b_tokens
-        adv_gate = torch.ones_like(feedback_tokens)
-        reg_scale = torch.ones_like(rb_var_tokens)
-        if scope == "token_rb_he":
-            if npo_sampler_entropy is None or npo_sampler_entropy.shape != log_prob.shape:
-                raise ValueError("token_rb_he requires npo_sampler_entropy with the same shape as log_prob.")
-            ent_vals = npo_sampler_entropy.detach().double()[valid]
-            if ent_vals.numel() > 0:
-                thresh = torch.quantile(ent_vals, 0.8)
-                adv_gate = torch.where(valid & (npo_sampler_entropy.detach().double() >= thresh), 1.0, 0.0)
-            else:
-                adv_gate = torch.zeros_like(feedback_tokens)
-        elif scope in ("token_rb_soft_he", "token_rb_combo"):
-            # Mean-normalized smooth entropy weighting: E[w_t] = 1 preserves effective learning rate
-            # while suppressing noisy reward updates on low-entropy generic tokens.
-            if npo_sampler_entropy is None or npo_sampler_entropy.shape != log_prob.shape:
-                raise ValueError(f"{scope} requires npo_sampler_entropy with the same shape as log_prob.")
-            ent = torch.where(valid, npo_sampler_entropy.detach().double().clamp_min(0.0), 0.0)
-            ent_mean = ent[valid].mean().clamp_min(1e-6) if valid.any() else ent.new_tensor(1.0)
-            adv_gate = torch.where(valid, (ent / ent_mean).clamp(max=4.0), 0.0)
-        if scope in ("token_rb_ada", "token_rb_combo"):
-            # Mismatch-adaptive trust region: strengthen the regulariser on tokens with large KL(mu || pi_0).
-            reg_scale = torch.where(valid, 1.0 + anchor_kl.detach().double().clamp(min=0.0, max=10.0), 1.0)
-        per_token_loss = torch.where(
-            valid,
-            -adv_gate * advantage.unsqueeze(-1) * feedback_tokens + (reg_scale * rb_var_tokens) / 2,
-            0.0,
-        )
-        loss = agg_loss(per_token_loss, valid, loss_agg_mode, **batch_info)
-        metrics = {
-            "actor/npo_H_mean": response_mean(h.detach()).item(),
-            "actor/npo_H_squared_mean": response_mean(h.detach().square()).item(),
-            "actor/npo_advantage_abs_mean": response_mean(advantage.abs()).item(),
-            "actor/npo_token_H_mean": token_mean(h_tokens.detach()).item(),
-            "actor/npo_token_H_squared_mean": token_mean(h_tokens.detach().square()).item(),
-            "actor/npo_token_rb_var_mean": token_mean(rb_var_tokens.detach()).item(),
-            "actor/npo_token_feedback_abs_mean": token_mean(feedback_tokens.detach().abs()).item(),
-        }
-        if alpha < 1:
-            metrics.update(
-                {
-                    "actor/npo_B_mean": response_mean(b).item(),
-                    "actor/npo_B_squared_mean": response_mean(b.square()).item(),
-                    "actor/npo_token_B_mean": token_mean(b_tokens).item(),
-                    "actor/npo_token_B_squared_mean": token_mean(b_tokens.square()).item(),
-                }
-            )
-        return loss, metrics
-
-    if scope == "pmd_mean":
-        # PMD-mean / Kimi k1.5 (arXiv:2501.12599, arXiv:2602.05933):
-        # Regress trajectory log-ratio (pi / pi_0) directly to (R - mean(R)) without subtracting
-        # log Z_hat; induces implicit mixed KL + chi^2 regularization.
-        raw_log_ratio_tokens = current - anchor_lp
-        raw_log_ratio = torch.where(valid, raw_log_ratio_tokens, 0.0).sum(-1)
-        residual = advantage - raw_log_ratio
-        per_response = residual.square() / 2
-        loss = agg_loss(per_response.unsqueeze(-1), has_response.unsqueeze(-1), loss_agg_mode, **batch_info)
-        metrics = {
-            "actor/npo_H_mean": response_mean(raw_log_ratio.detach()).item(),
-            "actor/npo_H_squared_mean": response_mean(raw_log_ratio.detach().square()).item(),
-            "actor/npo_residual_mean": response_mean(residual.detach()).item(),
-            "actor/npo_residual_squared_mean": response_mean(residual.detach().square()).item(),
-            "actor/npo_advantage_abs_mean": response_mean(advantage.abs()).item(),
-        }
-        return loss, metrics
-
-    if scope == "rebel":
-        # REBEL (Gao et al., 2024): pairwise relative reward regression within each prompt group.
-        # Pairs consecutive responses (y_2k, y_{2k+1}) in the same prompt group to cancel log Z(x):
-        #   ((log(pi/pi_0)(y_i) - log(pi/pi_0)(y_j)) - (A_i - A_j))^2 / 2
-        # Note: when micro-batches are small, a prompt group may have only 1 response in this
-        # micro-batch; fall back to pairing consecutive valid responses across the micro-batch
-        # so the loss always depends on raw_log_ratio (preserving autograd graph under FSDP).
-        raw_log_ratio_tokens = current - anchor_lp
-        raw_log_ratio = torch.where(valid, raw_log_ratio_tokens, 0.0).sum(-1)
-        pair_losses = raw_log_ratio * 0.0
-        pair_mask = torch.zeros_like(has_response)
-        paired = False
-        if npo_uids is not None and len(npo_uids) == raw_log_ratio.shape[0]:
-            groups: dict[Any, list[int]] = {}
-            for idx, uid in enumerate(npo_uids):
-                if has_response[idx]:
-                    key = uid.item() if isinstance(uid, torch.Tensor) else uid
-                    groups.setdefault(key, []).append(idx)
-            for idxs in groups.values():
-                for k_i in range(0, len(idxs) - 1, 2):
-                    i, j = idxs[k_i], idxs[k_i + 1]
-                    diff_lr = raw_log_ratio[i] - raw_log_ratio[j]
-                    diff_a = advantage[i] - advantage[j]
-                    val = (diff_a - diff_lr).square() / 2
-                    pair_losses[i] = 0.5 * val
-                    pair_losses[j] = 0.5 * val
-                    pair_mask[i] = True
-                    pair_mask[j] = True
-                    paired = True
-        if not paired:
-            valid_idxs = torch.nonzero(has_response, as_tuple=False).flatten().tolist()
-            for k_i in range(0, len(valid_idxs) - 1, 2):
-                i, j = valid_idxs[k_i], valid_idxs[k_i + 1]
-                diff_lr = raw_log_ratio[i] - raw_log_ratio[j]
-                diff_a = advantage[i] - advantage[j]
-                val = (diff_a - diff_lr).square() / 2
-                pair_losses[i] = 0.5 * val
-                pair_losses[j] = 0.5 * val
-                pair_mask[i] = True
-                pair_mask[j] = True
-        loss = agg_loss(pair_losses.unsqueeze(-1), pair_mask.unsqueeze(-1), loss_agg_mode, **batch_info)
-        metrics = {
-            "actor/npo_H_mean": response_mean(raw_log_ratio.detach()).item(),
-            "actor/npo_H_squared_mean": response_mean(raw_log_ratio.detach().square()).item(),
-            "actor/npo_residual_squared_mean": response_mean((pair_losses.detach() * 2)).item(),
-            "actor/npo_advantage_abs_mean": response_mean(advantage.abs()).item(),
-        }
-        return loss, metrics
-
-    if scope in ("tb_vargrad", "klpo"):
-        # Off-policy trajectory-level PMD regression WITHOUT vocabulary centering:
-        #   tb_vargrad: VarGrad / TBA-style Trajectory Balance anchored at pi_ref (or dual anchor)
-        #   klpo:       KLPO (arXiv:2610.08963) anchored at sampler mu, profiling out intercept
-        if scope == "klpo":
-            raw_log_ratio_tokens = current - sampler
-        else:
-            if alpha < 1:
-                raw_log_ratio_tokens = (current - anchor_lp) + (1 - alpha) * (anchor_lp - ref_lp)
-            else:
-                raw_log_ratio_tokens = current - anchor_lp
-        raw_log_ratio = torch.where(valid, raw_log_ratio_tokens, 0.0).sum(-1)
-        raw_residual = advantage - raw_log_ratio
-        # Profile out log Z(x) within each prompt group (or micro-batch fallback if uids absent).
-        centered_residual = raw_residual.clone()
-        if npo_uids is not None and len(npo_uids) == raw_residual.shape[0]:
-            groups: dict[Any, list[int]] = {}
-            for idx, uid in enumerate(npo_uids):
-                if has_response[idx]:
-                    key = uid.item() if isinstance(uid, torch.Tensor) else uid
-                    groups.setdefault(key, []).append(idx)
-            for idxs in groups.values():
-                if len(idxs) > 1:
-                    idx_t = torch.tensor(idxs, device=raw_residual.device, dtype=torch.long)
-                    group_mean = raw_residual.index_select(0, idx_t).mean().detach()
-                    centered_residual[idx_t] = raw_residual.index_select(0, idx_t) - group_mean
-                elif len(idxs) == 1:
-                    centered_residual[idxs[0]] = 0.0
-        else:
-            valid_count = has_response.sum()
-            if valid_count > 1:
-                batch_mean = (raw_residual * has_response).sum() / valid_count
-                centered_residual = raw_residual - batch_mean.detach()
-        per_response = centered_residual.square() / 2
-        loss = agg_loss(per_response.unsqueeze(-1), has_response.unsqueeze(-1), loss_agg_mode, **batch_info)
-        metrics = {
-            "actor/npo_H_mean": response_mean(raw_log_ratio.detach()).item(),
-            "actor/npo_H_squared_mean": response_mean(raw_log_ratio.detach().square()).item(),
-            "actor/npo_residual_mean": response_mean(centered_residual.detach()).item(),
-            "actor/npo_residual_squared_mean": response_mean(centered_residual.detach().square()).item(),
-            "actor/npo_advantage_abs_mean": response_mean(advantage.abs()).item(),
-        }
-        return loss, metrics
-
-    if scope == "dro_ref":
-        # Token-level quadratic log-ratio regression without vocabulary centering:
-        #   sum_t (A - (log pi_t - log pi_anchor_mix_t))^2 / 2
-        # Isolates the effect of full-vocabulary centering vs. sampled-only token regression.
-        if alpha < 1:
-            raw_log_ratio_tokens = (current - anchor_lp) + (1 - alpha) * (anchor_lp - ref_lp)
-        else:
-            raw_log_ratio_tokens = current - anchor_lp
-        residual_tokens = torch.where(valid, advantage.unsqueeze(-1) - raw_log_ratio_tokens, 0.0)
-        loss = agg_loss(residual_tokens.square() / 2, valid, loss_agg_mode, **batch_info)
-        metrics = {
-            "actor/npo_token_H_mean": token_mean(raw_log_ratio_tokens.detach()).item(),
-            "actor/npo_token_H_squared_mean": token_mean(raw_log_ratio_tokens.detach().square()).item(),
-            "actor/npo_token_residual_mean": token_mean(residual_tokens.detach()).item(),
-            "actor/npo_token_residual_squared_mean": token_mean(residual_tokens.detach().square()).item(),
-            "actor/npo_advantage_abs_mean": response_mean(advantage.abs()).item(),
-        }
-        return loss, metrics
-
-    if scope == "token":
-        # BPO-v2: square each token's own residual, THEN sum. Autograd through the
-        # sampled logprob and the KL yields -(A - feedback_t) * centered score_t.
-        feedback_tokens = h_tokens + (1 - alpha) * b_tokens
-        residual_tokens = torch.where(valid, advantage.unsqueeze(-1) - feedback_tokens, 0.0)
-        # The usual reductions apply directly: one GLOBAL token or response
-        # denominator, never a per-response inverse length.
-        loss = agg_loss(residual_tokens.square() / 2, valid, loss_agg_mode, **batch_info)
-        effective_tokens = residual_tokens.detach()
-
-        flipped = (advantage.unsqueeze(-1) * effective_tokens < 0).double()
-        metrics = {
-            # Summed feedback stays comparable with the sequence-scope runs.
-            "actor/npo_H_mean": response_mean(h.detach()).item(),
-            "actor/npo_H_squared_mean": response_mean(h.detach().square()).item(),
-            "actor/npo_advantage_abs_mean": response_mean(advantage.abs()).item(),
-            "actor/npo_token_H_mean": token_mean(h_tokens.detach()).item(),
-            "actor/npo_token_H_squared_mean": token_mean(h_tokens.detach().square()).item(),
-            "actor/npo_token_residual_mean": token_mean(residual_tokens.detach()).item(),
-            "actor/npo_token_residual_squared_mean": token_mean(residual_tokens.detach().square()).item(),
-            "actor/npo_token_effective_advantage_abs_mean": token_mean(effective_tokens.abs()).item(),
-            "actor/npo_token_feedback_abs_mean": token_mean(feedback_tokens.detach().abs()).item(),
-            "actor/npo_token_advantage_sign_flipfrac": token_mean(flipped).item(),
-        }
-        if alpha < 1:
-            metrics.update(
-                {
-                    "actor/npo_B_mean": response_mean(b).item(),
-                    "actor/npo_B_squared_mean": response_mean(b.square()).item(),
-                    "actor/npo_token_B_mean": token_mean(b_tokens).item(),
-                    "actor/npo_token_B_squared_mean": token_mean(b_tokens.square()).item(),
-                    "actor/npo_token_reference_feedback_abs_mean": token_mean(
-                        (1 - alpha) * b_tokens.abs()
-                    ).item(),
-                }
-            )
-        return loss, metrics
-
-    feedback = h + (1 - alpha) * b
-    residual = advantage - feedback
-    per_response = residual.square() / 2
-    # One entry per response, with the explicit GLOBAL denominator. This is
-    # equivalent to distributing L_i/T_i over valid tokens then taking token mean,
-    # without allocating a dense token loss or accidentally weighting L_i by T_i.
-    loss = agg_loss(per_response.unsqueeze(-1), has_response.unsqueeze(-1), loss_agg_mode, **batch_info)
-    effective_advantage = residual.detach()
-    # Diagnostics remain response means, independent of the loss denominator.
-    # These are additive globally normalized contributions, like the loss itself.
-    # ppo_loss aggregates them with SUM over microbatches, then the normal DP mean.
+    if npo_rb_var is None or npo_rb_var.shape != log_prob.shape:
+        raise ValueError("npo requires npo_rb_var with the same shape as log_prob.")
+    if torch.is_grad_enabled() and log_prob.requires_grad and not npo_rb_var.requires_grad:
+        raise ValueError("npo_rb_var must retain its gradient to the current policy.")
+    rb_var_tokens = torch.where(valid, npo_rb_var.double(), 0.0)
+    if not torch.isfinite(rb_var_tokens).all():
+        raise ValueError("npo received nonfinite npo_rb_var on a valid response token.")
+    per_token_loss = torch.where(
+        valid,
+        -advantage.unsqueeze(-1) * feedback_tokens + rb_var_tokens / 2,
+        0.0,
+    )
+    loss = agg_loss(per_token_loss, valid, loss_agg_mode, **batch_info)
     metrics = {
-        "actor/npo_H_mean": response_mean(h.detach()).item(),
-        "actor/npo_H_squared_mean": response_mean(h.detach().square()).item(),
-        "actor/npo_residual_mean": response_mean(residual.detach()).item(),
-        "actor/npo_residual_squared_mean": response_mean(residual.detach().square()).item(),
-        "actor/npo_effective_advantage_abs_mean": response_mean(effective_advantage.abs()).item(),
+        "actor/npo_H_mean": 0.0,
+        "actor/npo_H_squared_mean": 0.0,
         "actor/npo_advantage_abs_mean": response_mean(advantage.abs()).item(),
-        "actor/npo_feedback_abs_mean": response_mean(feedback.detach().abs()).item(),
-        "actor/npo_advantage_sign_flipfrac": response_mean((advantage * effective_advantage < 0).double()).item(),
+        "actor/npo_token_H_mean": 0.0,
+        "actor/npo_token_H_squared_mean": 0.0,
+        "actor/npo_token_rb_var_mean": token_mean(rb_var_tokens.detach()).item(),
+        "actor/npo_token_feedback_abs_mean": token_mean(feedback_tokens.detach().abs()).item(),
+        "actor/npo_B_mean": response_mean(feedback.detach()).item(),
+        "actor/npo_B_squared_mean": response_mean(feedback.detach().square()).item(),
+        "actor/npo_token_B_mean": token_mean(feedback_tokens.detach()).item(),
+        "actor/npo_token_B_squared_mean": token_mean(feedback_tokens.detach().square()).item(),
     }
-    if alpha < 1:
-        metrics.update(
-            {
-                "actor/npo_B_mean": response_mean(b).item(),
-                "actor/npo_B_squared_mean": response_mean(b.square()).item(),
-                "actor/npo_reference_feedback_abs_mean": response_mean((1 - alpha) * b.abs()).item(),
-            }
-        )
     return loss, metrics
 
 

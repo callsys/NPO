@@ -35,7 +35,7 @@ from verl.workers.engine.fsdp.transformer_impl import FSDPEngineWithLMHead
 from verl.workers.utils.padding import left_right_2_no_padding
 
 
-def config(anchor="sampler", alpha=1.0, scope="sequence"):
+def config():
     return ActorConfig(
         strategy="fsdp2",
         rollout_n=2,
@@ -44,9 +44,6 @@ def config(anchor="sampler", alpha=1.0, scope="sequence"):
         policy_loss=PolicyLossConfig(
             loss_mode="npo",
             npo_kl_chunk_size=2,
-            npo_anchor=anchor,
-            npo_anchor_mix=alpha,
-            npo_scope=scope,
             rollout_correction=RolloutCorrectionConfig.bypass_npo(),
         ),
     )
@@ -90,45 +87,33 @@ def make_batch():
     return data, hidden, weight
 
 
-def reference(data, hidden, weight, anchor_weight=None, ref_weight=None, alpha=1.0, scope="sequence"):
-    # Dense per-response probability partition, independent from the production KL hook.
-    z = (hidden @ weight)[1:6]
-    pi = z.softmax(-1)
+def reference(data, hidden, weight, anchor_weight):
+    # Dense per-response probability partition, independent from the production hook.
     ids = data["rollout_topk_ids"].values()[1:6].long()
     mu_head = data["rollout_topk_log_probs"].values()[1:6].double().exp()
-    outside = torch.ones_like(pi, dtype=torch.bool).scatter(-1, ids, False)
     mu = torch.cat([mu_head, 1 - mu_head.sum(-1, keepdim=True)], -1)
-    p = torch.cat([pi.gather(-1, ids), (pi * outside).sum(-1, keepdim=True)], -1)
-    kl = (mu * (mu.log() - p.log())).sum(-1)
-    lp = z.log_softmax(-1).gather(-1, data["responses"][0, :, None]).squeeze(-1)
-    h = lp - data["old_log_probs"][0] + kl
-    lp0, kl0 = data["old_log_probs"][0], torch.zeros_like(kl)
-    if anchor_weight is not None:
-        z0 = (hidden @ anchor_weight)[1:6]
-        p0 = z0.softmax(-1)
-        p0 = torch.cat([p0.gather(-1, ids), (p0 * outside).sum(-1, keepdim=True)], -1)
-        kl0 = (mu * (mu.log() - p0.log())).sum(-1)
-        lp0 = z0.log_softmax(-1).gather(-1, data["responses"][0, :, None]).squeeze(-1)
-        h = h - (lp0 - data["old_log_probs"][0] + kl0)
-    b = torch.zeros_like(h)
-    if ref_weight is not None:
-        zr = (hidden @ ref_weight)[1:6]
-        pr = zr.softmax(-1)
-        pr = torch.cat([pr.gather(-1, ids), (pr * outside).sum(-1, keepdim=True)], -1)
-        klr = (mu * (mu.log() - pr.log())).sum(-1)
-        lpr = zr.log_softmax(-1).gather(-1, data["responses"][0, :, None]).squeeze(-1)
-        b = lp0 - lpr + kl0 - klr
-    if scope == "token":
-        # BPO-v2: every token squares its own residual before the sum.
-        return (1.0 - h - (1 - alpha) * b).square().sum() / 2 / 5
-    return (1.0 - h.sum() - (1 - alpha) * b.sum()).square() / 2 / 5
+    outside = torch.ones(5, 9, dtype=torch.bool).scatter(-1, ids, False)
+    stats = []
+    for w in (weight, anchor_weight):
+        z = (hidden @ w)[1:6]
+        pi = z.softmax(-1)
+        p = torch.cat([pi.gather(-1, ids), (pi * outside).sum(-1, keepdim=True)], -1)
+        kl = (mu * (mu.log() - p.log())).sum(-1)
+        lp = z.log_softmax(-1).gather(-1, data["responses"][0, :, None]).squeeze(-1)
+        stats.append((p.log(), kl, lp))
+    (log_p, kl, lp), (log_anchor, anchor_kl, anchor_lp) = stats
+    d = log_p - log_anchor
+    variance = (mu * (d - (mu * d).sum(-1, keepdim=True)).square()).sum(-1)
+    # The advantage of the batch is 1.
+    return (-(lp - anchor_lp + kl - anchor_kl) + variance / 2).sum() / 5
 
 
-def capture_anchor(engine, data, args, hidden, weight, reference=False):
-    flag = "npo_capture_reference" if reference else "npo_capture_anchor"
-    prefix = "npo_ref" if reference else "npo_anchor"
-    cfg = config("trainer", alpha=0.35 if reference else 1.0)
-    tu.assign_non_tensor(data, **{flag: True})
+ANCHOR_KEYS = ("npo_ref_log_probs", "npo_ref_kl", "npo_ref_head_log_probs", "npo_ref_tail_log_prob")
+
+
+def capture_anchor(engine, data, args, hidden, weight):
+    cfg = config()
+    tu.assign_non_tensor(data, npo_capture_reference=True)
     with torch.no_grad():
         output = engine.prepare_model_outputs(
             SimpleNamespace(logits=(hidden @ weight)[None]),
@@ -138,16 +123,14 @@ def capture_anchor(engine, data, args, hidden, weight, reference=False):
         )
         loss, metrics = npo_ppo_loss(cfg, model_output=output, data=data)
         assert loss.item() == 0 and metrics == {}
-    data.pop(flag)
-    for key in (f"{prefix}_log_probs", f"{prefix}_kl"):
+    data.pop("npo_capture_reference")
+    for key in ANCHOR_KEYS:
         assert output[key].dtype == torch.float64 and not output[key].requires_grad
         data[key] = output[key]
 
 
-@pytest.mark.parametrize("anchor,scope", [("sampler", "sequence"), ("trainer", "sequence"), ("trainer", "token")])
-@pytest.mark.parametrize("alpha", [1.0, 0.35])
 @pytest.mark.parametrize("remove_padding", [True, False])
-def test_fsdp_output_hook_and_backward_match_dense_reference(remove_padding, anchor, scope, alpha):
+def test_fsdp_output_hook_and_backward_match_dense_reference(remove_padding):
     data, hidden, weight = make_batch()
     tu.assign_non_tensor(data, use_remove_padding=remove_padding)
     engine = object.__new__(FSDPEngineWithLMHead)
@@ -159,22 +142,18 @@ def test_fsdp_output_hook_and_backward_match_dense_reference(remove_padding, anc
         "pad_size": 0,
         "temperature": torch.ones(1),
     }
-    anchor_weight = weight.detach() + 0.3 * torch.randn_like(weight) if anchor == "trainer" else None
-    ref_weight = weight.detach() + torch.randn_like(weight) if alpha < 1 else None
+    anchor_weight = weight.detach() + 0.3 * torch.randn_like(weight)
     with patch("verl.workers.engine.fsdp.transformer_impl.logprobs_from_logits", side_effect=cpu_logprobs):
-        if ref_weight is not None:
-            capture_anchor(engine, data, args, hidden, ref_weight, reference=True)
-        if anchor_weight is not None:
-            capture_anchor(engine, data, args, hidden, anchor_weight)
+        capture_anchor(engine, data, args, hidden, anchor_weight)
         output = engine.prepare_model_outputs(
             SimpleNamespace(logits=(hidden @ weight)[None]),
             args,
             data,
-            partial(npo_ppo_loss, config=config(anchor, alpha, scope)),
+            partial(npo_ppo_loss, config=config()),
         )
-    loss, metrics = npo_ppo_loss(config(anchor, alpha, scope), model_output=output, data=data)
-    assert ("actor/npo_token_H_mean" in metrics) == (scope == "token")
-    oracle = reference(data, hidden, weight, anchor_weight, ref_weight, alpha, scope)
+    loss, metrics = npo_ppo_loss(config(), model_output=output, data=data)
+    assert "actor/npo_token_B_mean" in metrics and "actor/npo_token_rb_var_mean" in metrics
+    oracle = reference(data, hidden, weight, anchor_weight)
     torch.testing.assert_close(loss, oracle, atol=1e-10, rtol=1e-10)
     torch.testing.assert_close(
         torch.autograd.grad(loss, weight, retain_graph=True)[0],
@@ -184,7 +163,7 @@ def test_fsdp_output_hook_and_backward_match_dense_reference(remove_padding, anc
     )
 
 
-def _sp_worker(rank, init_file, anchor, alpha, scope="sequence"):
+def _sp_worker(rank, init_file):
     torch.set_num_threads(1)
     dist.init_process_group(
         "gloo", init_method="file://" + init_file, rank=rank, world_size=2, timeout=timedelta(seconds=90)
@@ -197,21 +176,17 @@ def _sp_worker(rank, init_file, anchor, alpha, scope="sequence"):
         engine = object.__new__(FSDPEngineWithLMHead)
         engine.use_ulysses_sp = True
         args = {"input_ids_rmpad_rolled": labels, "temperature_rmpad": torch.ones(4), "pad_size": 1}
-        anchor_weight = weight.detach() + 0.3 * torch.randn_like(weight) if anchor == "trainer" else None
-        ref_weight = weight.detach() + torch.randn_like(weight) if alpha < 1 else None
+        anchor_weight = weight.detach() + 0.3 * torch.randn_like(weight)
         with patch("verl.workers.engine.fsdp.transformer_impl.logprobs_from_logits", side_effect=cpu_logprobs):
-            if ref_weight is not None:
-                capture_anchor(engine, data, args, local_hidden, ref_weight, reference=True)
-            if anchor_weight is not None:
-                capture_anchor(engine, data, args, local_hidden, anchor_weight)
+            capture_anchor(engine, data, args, local_hidden, anchor_weight)
             output = engine.prepare_model_outputs(
                 SimpleNamespace(logits=(local_hidden @ weight)[None]),
                 args,
                 data,
-                partial(npo_ppo_loss, config=config(anchor, alpha, scope)),
+                partial(npo_ppo_loss, config=config()),
             )
-        loss, _ = npo_ppo_loss(config(anchor, alpha, scope), model_output=output, data=data)
-        oracle = reference(data, hidden, weight, anchor_weight, ref_weight, alpha, scope)
+        loss, _ = npo_ppo_loss(config(), model_output=output, data=data)
+        oracle = reference(data, hidden, weight, anchor_weight)
         torch.testing.assert_close(loss, oracle, atol=1e-10, rtol=1e-10)
         actual = torch.autograd.grad(loss, weight, retain_graph=True)[0]
         # FSDP averages parameter gradients across the SP ranks. The engine's
@@ -225,10 +200,8 @@ def _sp_worker(rank, init_file, anchor, alpha, scope="sequence"):
         dist.destroy_process_group()
 
 
-@pytest.mark.parametrize("anchor,scope", [("sampler", "sequence"), ("trainer", "sequence"), ("trainer", "token")])
-@pytest.mark.parametrize("alpha", [1.0, 0.35])
-def test_two_rank_sequence_parallel_gather_precedes_response_square(tmp_path, anchor, scope, alpha):
-    mp.spawn(_sp_worker, args=(str(tmp_path / "gloo_init"), anchor, alpha, scope), nprocs=2, join=True)
+def test_two_rank_sequence_parallel_matches_dense_reference(tmp_path):
+    mp.spawn(_sp_worker, args=(str(tmp_path / "gloo_init"),), nprocs=2, join=True)
 
 
 def test_static_padding_rejected_before_forward():
@@ -272,6 +245,13 @@ def test_all_padding_worker_metrics_and_gradients_are_zero():
     data["response_mask"].zero_()
     tu.assign_non_tensor(data, batch_num_tokens=0, npo_num_responses=1)
     z = hidden @ weight
+    offsets = data["input_ids"].offsets()
+    tu.assign_non_tensor(data, npo_capture_reference=True)
+    with torch.no_grad():
+        anchor = npo_ppo_loss(config(), data=data, student_logits=(z + 1)[None])
+    data.pop("npo_capture_reference")
+    for key, value in anchor.items():
+        data[key] = torch.nested.nested_tensor_from_jagged(value.squeeze(0), offsets)
     raw = npo_ppo_loss(config(), data=data, student_logits=z[None])
     labels = data["input_ids"].values().roll(-1)
     raw["log_probs"] = z.log_softmax(-1).gather(-1, labels[:, None]).squeeze(-1)[None]
@@ -286,7 +266,7 @@ def test_all_padding_worker_metrics_and_gradients_are_zero():
         assert float(metric.aggregate()) == 0
 
 
-@pytest.mark.parametrize("capture", [None, "anchor", "reference"])
+@pytest.mark.parametrize("capture", [None, "reference"])
 def test_training_worker_keeps_logits_hook_for_anchor_inference_only(capture):
     from contextlib import nullcontext
 
@@ -314,8 +294,7 @@ def test_training_worker_keeps_logits_hook_for_anchor_inference_only(capture):
                 )
                 loss, metrics = loss_function(model_output=output, data=batch)
                 assert loss.item() == 0 and metrics == {}
-                prefix = "npo_ref" if capture == "reference" else "npo_anchor"
-                assert f"{prefix}_kl" in output and f"{prefix}_log_probs" in output
+                assert all(key in output for key in ANCHOR_KEYS)
         return {}
 
     worker = SimpleNamespace(
@@ -326,7 +305,7 @@ def test_training_worker_keeps_logits_hook_for_anchor_inference_only(capture):
             infer_micro_batch_size_per_gpu=1,
             use_fused_kernels=False,
         ),
-        loss_fn=partial(npo_ppo_loss, config=config("trainer", alpha=0.35)),
+        loss_fn=partial(npo_ppo_loss, config=config()),
         engine=SimpleNamespace(
             eval_mode=lambda **kw: nullcontext(), infer_batch=infer, is_mp_src_rank_with_outputs=lambda: False
         ),

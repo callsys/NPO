@@ -11,7 +11,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Independent value/gradient oracles for the BPO trajectory residual."""
+"""Independent value/gradient oracles for the NPO loss and its statistics."""
 
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -22,8 +22,8 @@ from omegaconf import OmegaConf
 from tensordict import TensorDict
 
 from verl.trainer.config.algorithm import RolloutCorrectionConfig
-from verl.trainer.ppo.npo import npo_ppo_loss, npo_topk_tail_kl
 from verl.trainer.ppo.core_algos import compute_policy_loss_npo
+from verl.trainer.ppo.npo import npo_ppo_loss, npo_topk_tail_kl
 from verl.trainer.ppo.score_centering import pad_rollout_topk
 from verl.utils import tensordict_utils as tu
 from verl.workers.config import ActorConfig, PolicyLossConfig
@@ -44,8 +44,8 @@ def actor_config(loss_agg_mode="token-mean"):
     )
 
 
-def coarse_oracle(z, mu, ids):
-    """Independent partition from dense probabilities; used only on moderate FP64 logits."""
+def partition(z, mu, ids):
+    """Dense probabilities of the policy and the sampler on the head tokens plus one tail bucket."""
     pi = z.softmax(-1)
     outside = torch.ones_like(pi, dtype=torch.bool).scatter(-1, ids, False)
     p = pi.gather(-1, ids)
@@ -53,8 +53,49 @@ def coarse_oracle(z, mu, ids):
     if ids.shape[-1] < z.shape[-1]:
         p = torch.cat([p, (pi * outside).sum(-1, keepdim=True)], -1)
         q = torch.cat([q, (mu * outside).sum(-1, keepdim=True)], -1)
+    return p, q
+
+
+def coarse_oracle(z, mu, ids):
+    """Independent partition from dense probabilities; used only on moderate FP64 logits."""
+    p, q = partition(z, mu, ids)
     return torch.distributions.kl_divergence(
         torch.distributions.Categorical(probs=q), torch.distributions.Categorical(probs=p)
+    )
+
+
+def variance_oracle(z, anchor_z, mu, ids):
+    """Var over the sampler partition of log pi - log anchor."""
+    p, q = partition(z, mu, ids)
+    anchor, _ = partition(anchor_z, mu, ids)
+    d = p.log() - anchor.log()
+    return (q * (d - (q * d).sum(-1, keepdim=True)).square()).sum(-1)
+
+
+def loss_inputs(seed=9, dtype=torch.float64):
+    torch.manual_seed(seed)
+    lp = torch.randn(4, 5, dtype=dtype, requires_grad=True)
+    kl = torch.rand(4, 5, dtype=dtype).requires_grad_()
+    rb = torch.rand(4, 5, dtype=dtype).requires_grad_()
+    ref_lp = torch.randn(4, 5, dtype=torch.float64)
+    ref_kl = torch.rand(4, 5, dtype=torch.float64)
+    mask = torch.tensor([[1, 1, 1, 1, 1], [1, 1, 0, 0, 0], [1, 1, 1, 0, 0], [0, 0, 0, 0, 0]], dtype=torch.bool)
+    A = torch.tensor([1.0, -1.0, 0.4, 0.0], dtype=dtype)[:, None].expand_as(lp)
+    return lp, kl, rb, ref_lp, ref_kl, mask, A
+
+
+def npo_loss(lp, kl, rb, ref_lp, ref_kl, mask, A, config=None, **kwargs):
+    return compute_policy_loss_npo(
+        lp.detach(),
+        lp,
+        A,
+        mask,
+        config=config or actor_config(kwargs.get("loss_agg_mode", "token-mean")),
+        npo_kl=kl,
+        npo_ref_log_probs=ref_lp,
+        npo_ref_kl=ref_kl,
+        npo_rb_var=rb,
+        **kwargs,
     )
 
 
@@ -75,67 +116,110 @@ def test_kl_matches_independent_categorical_value_and_gradient(k, chunk_size):
     assert mu_grad is None
 
 
-@pytest.mark.parametrize("k", [3, 9])
-@pytest.mark.parametrize("mode", ["token-mean", "seq-mean-token-sum"])
-def test_whole_response_residual_matches_oracle_and_centered_gradient(k, mode):
-    torch.manual_seed(13)
-    z = torch.randn(3, 4, 9, dtype=torch.float64, requires_grad=True)
+@pytest.mark.parametrize("k", [1, 4, 9])
+@pytest.mark.parametrize("chunk_size", [1, 4])
+def test_variance_matches_independent_partition_value_and_gradient(k, chunk_size):
+    torch.manual_seed(14)
+    z = torch.randn(7, 9, dtype=torch.float64, requires_grad=True)
+    anchor_z = torch.randn(7, 9, dtype=torch.float64)
     log_mu = torch.randn_like(z).log_softmax(-1)
     ids = log_mu.topk(k, -1).indices
-    actions = torch.tensor([[2, 0, 3, 4], [4, 7, 1, 0], [1, 2, 3, 4]])
-    mask = torch.tensor([[1, 1, 1, 1], [1, 1, 0, 0], [0, 0, 0, 0]], dtype=torch.bool)
-    A = torch.tensor([1.3, -0.5, 0.0], dtype=torch.float64)
-    mu_sample = log_mu.gather(-1, actions.unsqueeze(-1)).squeeze(-1).requires_grad_()
-    lp = z.log_softmax(-1).gather(-1, actions.unsqueeze(-1)).squeeze(-1)
-    output = npo_topk_tail_kl(z.flatten(0, 1), ids.flatten(0, 1), log_mu.gather(-1, ids).flatten(0, 1))
-    loss, _ = compute_policy_loss_npo(
-        mu_sample,
-        lp,
-        A[:, None].expand_as(lp),
-        mask,
-        loss_agg_mode=mode,
-        config=actor_config(mode),
-        npo_kl=output["npo_kl"].reshape(3, 4),
-        npo_sampler_log_normalizer=output["npo_sampler_log_normalizer"].reshape(3, 4),
+    head = log_mu.gather(-1, ids)
+    with torch.no_grad():
+        anchor = npo_topk_tail_kl(anchor_z, ids, head, chunk_size=chunk_size, return_head_tail=True)
+    assert "npo_rb_var" not in anchor
+    torch.testing.assert_close(anchor["npo_kl"], coarse_oracle(anchor_z, log_mu.exp(), ids), atol=1e-12, rtol=1e-12)
+    output = npo_topk_tail_kl(
+        z,
+        ids,
+        head,
+        chunk_size=chunk_size,
+        anchor_head_log_probs=anchor["npo_head_log_probs"],
+        anchor_tail_log_prob=anchor["npo_tail_log_prob"],
     )
-    kl = coarse_oracle(z, log_mu.exp(), ids)
-    h = ((lp - mu_sample.detach() + kl) * mask).sum(-1)
-    denominator = mask.sum() if mode == "token-mean" else 2
-    oracle = ((A - h)[:2].square() / 2).sum() / denominator
-    torch.testing.assert_close(loss, oracle, atol=1e-12, rtol=1e-12)
-    actual = torch.autograd.grad(loss, z, retain_graph=True)[0]
-    expected = torch.autograd.grad(oracle, z, retain_graph=True)[0]
+    oracle = variance_oracle(z, anchor_z, log_mu.exp(), ids)
+    torch.testing.assert_close(output["npo_rb_var"], oracle, atol=1e-12, rtol=1e-12)
+    torch.testing.assert_close(output["npo_kl"], coarse_oracle(z, log_mu.exp(), ids), atol=1e-12, rtol=1e-12)
+    weight = torch.linspace(-1, 2, 7, dtype=torch.float64)
+    actual = torch.autograd.grad((output["npo_rb_var"] * weight).sum(), z)[0]
+    expected = torch.autograd.grad((oracle * weight).sum(), z)[0]
     torch.testing.assert_close(actual, expected, atol=1e-12, rtol=1e-12)
-    # The detached effective-advantage surrogate must give the same gradient.
-    surrogate = -((A - h.detach()) * h)[:2].sum() / denominator
-    torch.testing.assert_close(actual, torch.autograd.grad(surrogate, z)[0], atol=1e-12, rtol=1e-12)
-    assert mu_sample.grad is None
-    if k == 9:
-        centered = torch.nn.functional.one_hot(actions, 9) - log_mu.exp()
-        analytic = -(A - h.detach())[:, None, None] * mask[:, :, None] * centered / denominator
-        torch.testing.assert_close(actual, analytic, atol=1e-12, rtol=1e-12)
+    # The variance vanishes exactly when the policy is the anchor.
+    same = npo_topk_tail_kl(
+        anchor_z,
+        ids,
+        head,
+        anchor_head_log_probs=anchor["npo_head_log_probs"],
+        anchor_tail_log_prob=anchor["npo_tail_log_prob"],
+    )
+    assert same["npo_rb_var"].abs().max() < 1e-24
 
 
-def test_full_vocab_on_policy_equals_sc_and_zero_advantage_still_has_feedback_off_policy():
+@pytest.mark.parametrize("mode", ["token-mean", "seq-mean-token-sum"])
+def test_loss_matches_oracle_and_gradient(mode):
+    lp, kl, rb, ref_lp, ref_kl, mask, A = loss_inputs()
+    loss, metrics = npo_loss(lp, kl, rb, ref_lp, ref_kl, mask, A, loss_agg_mode=mode)
+    h = lp - ref_lp + kl - ref_kl
+    denominator = mask.sum() if mode == "token-mean" else 3
+    oracle = ((-A * h + rb / 2) * mask).sum() / denominator
+    torch.testing.assert_close(loss, oracle, atol=1e-12, rtol=1e-12)
+    actual = torch.autograd.grad(loss, (lp, kl, rb), retain_graph=True)
+    expected = torch.autograd.grad(oracle, (lp, kl, rb))
+    for a, e in zip(actual, expected, strict=True):
+        torch.testing.assert_close(a, e, atol=1e-12, rtol=1e-12)
+    torch.testing.assert_close(actual[0], -A * mask / denominator, atol=1e-12, rtol=1e-12)
+    torch.testing.assert_close(actual[2], mask.double() / denominator / 2, atol=1e-12, rtol=1e-12)
+    # Response-level diagnostics do not shrink when the loss uses the token mean.
+    offset = (h.detach() * mask).sum(-1)[:3]
+    tokens = h.detach()[mask]
+    assert metrics["actor/npo_B_mean"] == pytest.approx(offset.mean().item())
+    assert metrics["actor/npo_B_squared_mean"] == pytest.approx(offset.square().mean().item())
+    assert metrics["actor/npo_token_B_mean"] == pytest.approx(tokens.mean().item())
+    assert metrics["actor/npo_token_B_squared_mean"] == pytest.approx(tokens.square().mean().item())
+    assert metrics["actor/npo_token_feedback_abs_mean"] == pytest.approx(tokens.abs().mean().item())
+    assert metrics["actor/npo_token_rb_var_mean"] == pytest.approx(rb.detach()[mask].mean().item())
+    assert metrics["actor/npo_advantage_abs_mean"] == pytest.approx(0.8)
+    for name in ("H_mean", "H_squared_mean", "token_H_mean", "token_H_squared_mean"):
+        assert metrics[f"actor/npo_{name}"] == 0
+
+
+def test_policy_equal_to_anchor_gives_the_policy_gradient():
+    """At theta = phi the offset and the variance vanish, leaving -A * grad log pi."""
     torch.manual_seed(8)
     mu = torch.randn(2, 3, 7, dtype=torch.float64).softmax(-1)
     actions = torch.tensor([[0, 1, 2], [3, 4, 5]])
-    for on_policy in (True, False):
-        z = (mu.log() if on_policy else torch.randn_like(mu)).requires_grad_()
-        ids = torch.arange(7).expand(6, 7)
-        out = npo_topk_tail_kl(z.reshape(6, 7), ids, mu.log().reshape(6, 7))
-        lp = z.log_softmax(-1).gather(-1, actions.unsqueeze(-1)).squeeze(-1)
-        old = mu.log().gather(-1, actions.unsqueeze(-1)).squeeze(-1)
-        A = torch.ones_like(lp) if on_policy else torch.zeros_like(lp)
-        loss, _ = compute_policy_loss_npo(
-            old, lp, A, torch.ones_like(lp), config=actor_config(), npo_kl=out["npo_kl"].reshape(2, 3)
-        )
-        grad = torch.autograd.grad(loss, z)[0]
-        if on_policy:
-            expected = -(torch.nn.functional.one_hot(actions, 7) - mu) / 6
-            torch.testing.assert_close(grad, expected, atol=1e-12, rtol=1e-12)
-        else:
-            assert grad.abs().max() > 0.01
+    z = torch.randn_like(mu).requires_grad_()
+    ids = torch.arange(7).expand(6, 7)
+    kwargs = dict(sampled_ids=actions.flatten())
+    with torch.no_grad():
+        anchor = npo_topk_tail_kl(z.reshape(6, 7), ids, mu.log().reshape(6, 7), return_head_tail=True, **kwargs)
+    out = npo_topk_tail_kl(
+        z.reshape(6, 7),
+        ids,
+        mu.log().reshape(6, 7),
+        anchor_head_log_probs=anchor["npo_head_log_probs"],
+        anchor_tail_log_prob=anchor["npo_tail_log_prob"],
+        **kwargs,
+    )
+    lp = out["npo_log_probs"].reshape(2, 3)
+    A = torch.tensor([[1.0], [-0.5]], dtype=torch.float64).expand(2, 3)
+    loss, metrics = compute_policy_loss_npo(
+        lp.detach(),
+        lp,
+        A,
+        torch.ones_like(lp),
+        config=actor_config(),
+        npo_kl=out["npo_kl"].reshape(2, 3),
+        npo_ref_log_probs=anchor["npo_log_probs"].reshape(2, 3),
+        npo_ref_kl=anchor["npo_kl"].reshape(2, 3),
+        npo_rb_var=out["npo_rb_var"].reshape(2, 3),
+    )
+    assert abs(loss.item()) < 1e-14 and abs(metrics["actor/npo_B_mean"]) < 1e-14
+    pi = z.softmax(-1)
+    # d/dz of -A * (log pi(a) + KL(mu || pi)) = -A * (onehot(a) - mu); the variance has zero gradient here.
+    expected = -A[:, :, None] * (torch.nn.functional.one_hot(actions, 7) - mu) / 6
+    torch.testing.assert_close(torch.autograd.grad(loss, z)[0], expected, atol=1e-12, rtol=1e-12)
+    assert pi.requires_grad
 
 
 @pytest.mark.parametrize("dtype", [torch.float32, torch.float16, torch.bfloat16])
@@ -183,11 +267,12 @@ def test_sampler_zero_probability_categories_and_empty_input():
     assert empty["npo_kl"].numel() == 0
 
 
-@pytest.mark.parametrize("bad", ["duplicates", "mass", "coverage", "nan", "id"])
+@pytest.mark.parametrize("bad", ["duplicates", "mass", "coverage", "nan", "id", "anchor_shape"])
 def test_malformed_sampler_heads_fail(bad):
     ids = torch.tensor([[0, 1]])
     log_mu = torch.tensor([[0.6, 0.3]]).log()
     complete = torch.tensor([False])
+    kwargs = {}
     if bad == "duplicates":
         ids[0, 1] = 0
     if bad == "mass":
@@ -198,46 +283,36 @@ def test_malformed_sampler_heads_fail(bad):
         log_mu[0, 0] = torch.nan
     if bad == "id":
         ids[0, 0] = 4
+    if bad == "anchor_shape":
+        kwargs = dict(anchor_head_log_probs=torch.zeros(1, 3), anchor_tail_log_prob=torch.zeros(1))
     with pytest.raises(ValueError):
-        npo_topk_tail_kl(torch.zeros(1, 3), ids, log_mu, complete)
+        npo_topk_tail_kl(torch.zeros(1, 3), ids, log_mu, complete, **kwargs)
 
 
-def test_padding_is_sanitized_before_residual_arithmetic():
+def test_padding_is_sanitized_before_loss_arithmetic():
     lp = torch.full((2, 3), torch.nan, requires_grad=True)
     kl = torch.full_like(lp, torch.inf, requires_grad=True)
-    loss, metrics = compute_policy_loss_npo(
-        lp.detach(), lp, lp.detach(), torch.zeros_like(lp), config=actor_config(), npo_kl=kl
-    )
+    rb = torch.full_like(lp, torch.nan, requires_grad=True)
+    loss, metrics = npo_loss(lp, kl, rb, lp.detach().double(), kl.detach().double(), torch.zeros_like(lp), lp.detach())
     loss.backward()
-    assert loss.item() == 0 and not torch.count_nonzero(lp.grad) and not torch.count_nonzero(kl.grad)
+    assert loss.item() == 0
+    assert not torch.count_nonzero(lp.grad) and not torch.count_nonzero(kl.grad) and not torch.count_nonzero(rb.grad)
     assert all(v == 0 for v in metrics.values())
 
 
 @pytest.mark.parametrize("mode", ["token-mean", "seq-mean-token-sum"])
-def test_loss_and_response_metrics_are_invariant_to_microbatch_and_data_parallel_split(mode):
-    torch.manual_seed(9)
-    lp = torch.randn(4, 5, dtype=torch.float64, requires_grad=True)
-    old = torch.randn_like(lp)
-    kl = torch.randn_like(lp, requires_grad=True)
-    mask = torch.tensor([[1, 1, 1, 1, 1], [1, 1, 0, 0, 0], [1, 1, 1, 0, 0], [0, 0, 0, 0, 0]], dtype=torch.bool)
-    A = torch.tensor([1.0, -1.0, 0.4, 0.0])[:, None].expand_as(lp)
+def test_loss_and_metrics_are_invariant_to_microbatch_and_data_parallel_split(mode):
+    lp, kl, rb, ref_lp, ref_kl, mask, A = loss_inputs()
     config = actor_config(loss_agg_mode=mode)
     config.global_batch_info.update(dp_size=1, global_batch_size=3, batch_num_tokens=10)
-    full, full_metrics = compute_policy_loss_npo(
-        old, lp, A, mask, loss_agg_mode=mode, config=config, npo_kl=kl
-    )
+    full, full_metrics = npo_loss(lp, kl, rb, ref_lp, ref_kl, mask, A, config=config, loss_agg_mode=mode)
     parts, part_metrics = [], []
     for i in range(4):
         local = actor_config(loss_agg_mode=mode)
         local.global_batch_info.update(dp_size=2, global_batch_size=3, batch_num_tokens=10)
-        loss, metrics = compute_policy_loss_npo(
-            old[i : i + 1],
-            lp[i : i + 1],
-            A[i : i + 1],
-            mask[i : i + 1],
-            loss_agg_mode=mode,
-            config=local,
-            npo_kl=kl[i : i + 1],
+        row = slice(i, i + 1)
+        loss, metrics = npo_loss(
+            lp[row], kl[row], rb[row], ref_lp[row], ref_kl[row], mask[row], A[row], config=local, loss_agg_mode=mode
         )
         parts.append(loss / 2)
         part_metrics.append(metrics)
@@ -245,34 +320,41 @@ def test_loss_and_response_metrics_are_invariant_to_microbatch_and_data_parallel
     torch.testing.assert_close(torch.autograd.grad(sum(parts), lp)[0], torch.autograd.grad(full, lp)[0])
     for key in full_metrics:
         assert sum(m[key] / 2 for m in part_metrics) == pytest.approx(full_metrics[key])
-    # Response-level diagnostics must not shrink when the loss uses token mean.
-    h = ((lp.detach() - old + kl.detach()) * mask).sum(-1)
-    assert full_metrics["actor/npo_H_mean"] == pytest.approx(h[:3].mean().item())
-    assert full_metrics["actor/npo_residual_squared_mean"] == pytest.approx(
-        ((A[:, 0] - h)[:3].square()).mean().item()
-    )
 
 
 def test_token_mean_requires_global_tokens_for_data_parallel():
     config = actor_config()
     config.global_batch_info.update(dp_size=2, global_batch_size=3)
-    lp = torch.tensor([[-1.0, -2.0]], requires_grad=True)
+    lp, kl, rb, ref_lp, ref_kl, mask, A = loss_inputs()
     with pytest.raises(ValueError, match="batch_num_tokens"):
-        compute_policy_loss_npo(
-            lp.detach(), lp, torch.ones_like(lp), torch.ones_like(lp), config=config, npo_kl=lp.square()
-        )
+        npo_loss(lp, kl, rb, ref_lp, ref_kl, mask, A, config=config)
 
 
 @pytest.mark.parametrize(
-    "bad", ["detached_kl", "token_advantage", "token_average_inside_response", "nonfinite", "importance_weights"]
+    "bad",
+    [
+        "detached_kl",
+        "detached_variance",
+        "missing_variance",
+        "missing_anchor",
+        "token_advantage",
+        "token_average_inside_response",
+        "nonfinite",
+        "importance_weights",
+    ],
 )
 def test_loss_rejects_silent_algorithm_changes(bad):
-    lp = torch.tensor([[-1.0, -2.0]], requires_grad=True)
-    kl = lp.square() * 0.1
-    A = torch.ones_like(lp)
+    lp, kl, rb, ref_lp, ref_kl, mask, A = loss_inputs()
+    A = A.clone()
     kwargs = {}
     if bad == "detached_kl":
         kl = kl.detach()
+    if bad == "detached_variance":
+        rb = rb.detach()
+    if bad == "missing_variance":
+        rb = None
+    if bad == "missing_anchor":
+        ref_kl = None
     if bad == "token_advantage":
         A[0, 0] = 2
     if bad == "token_average_inside_response":
@@ -282,9 +364,7 @@ def test_loss_rejects_silent_algorithm_changes(bad):
     if bad == "importance_weights":
         kwargs["rollout_is_weights"] = torch.ones_like(lp)
     with pytest.raises(ValueError):
-        compute_policy_loss_npo(
-            lp.detach(), lp, A, torch.ones_like(lp), config=actor_config(), npo_kl=kl, **kwargs
-        )
+        npo_loss(lp, kl, rb, ref_lp, ref_kl, mask, A, **kwargs)
 
 
 def test_nested_worker_path_preserves_head_and_sample_alignment():
@@ -296,8 +376,9 @@ def test_nested_worker_path_preserves_head_and_sample_alignment():
     lengths, prompt_lengths = [4, 6], [2, 3]
     mu_rows = [torch.randn(n, 9, dtype=torch.float64).log_softmax(-1) for n in lengths]
     logits_rows = [torch.randn(n, 9, dtype=torch.float64, requires_grad=True) for n in lengths]
+    anchor_rows = [torch.randn(n, 9, dtype=torch.float64) for n in lengths]
     ids_rows, head_rows, old = [], [], []
-    for i, (n, prompt) in enumerate(zip(lengths, prompt_lengths, strict=True)):
+    for i, prompt in enumerate(prompt_lengths):
         count = int(mask[i].sum())
         mu = mu_rows[i][prompt - 1 : prompt - 1 + count]
         heads = mu.topk(3, -1)
@@ -324,35 +405,67 @@ def test_nested_worker_path_preserves_head_and_sample_alignment():
     data = left_right_2_no_padding(data)
     data["rollout_topk_ids"] = torch.nested.as_nested_tensor(ids_rows, layout=torch.jagged)
     data["rollout_topk_log_probs"] = torch.nested.as_nested_tensor(head_rows, layout=torch.jagged)
+    offsets = data["input_ids"].offsets()
+
+    def nested(output):
+        return {k: torch.nested.nested_tensor_from_jagged(v.squeeze(0), offsets) for k, v in output.items()}
+
+    # The anchor forward precedes the updates and stores its statistics with the batch.
+    tu.assign_non_tensor(data, npo_capture_reference=True)
+    with torch.no_grad():
+        captured = npo_ppo_loss(actor_config(), data=data, student_logits=torch.cat(anchor_rows)[None])
+    assert sorted(captured) == [
+        "npo_ref_head_log_probs",
+        "npo_ref_kl",
+        "npo_ref_log_probs",
+        "npo_ref_tail_log_prob",
+    ]
+    data.pop("npo_capture_reference")
+    data.update(nested(captured))
+
     z = torch.cat(logits_rows)
     output = npo_ppo_loss(actor_config(), data=data, student_logits=z[None])
     labels = data["input_ids"].values().roll(-1)
     output["log_probs"] = z.log_softmax(-1).gather(-1, labels[:, None]).squeeze(-1)[None]
-    offsets = data["input_ids"].offsets()
-    output = {k: torch.nested.nested_tensor_from_jagged(v.squeeze(0), offsets) for k, v in output.items()}
-    loss, metrics = npo_ppo_loss(actor_config(), model_output=output, data=data)
+    loss, metrics = npo_ppo_loss(actor_config(), model_output=nested(output), data=data)
     # Independent reference, working per response directly from its logits and recorded head.
-    per_response = []
+    total = 0
     for i, prompt in enumerate(prompt_lengths):
         count = int(mask[i].sum())
-        z_i = logits_rows[i][prompt - 1 : prompt - 1 + count]
-        ids = ids_rows[i][prompt - 1 : prompt - 1 + count].long()
-        q_head = head_rows[i][prompt - 1 : prompt - 1 + count].double().exp()
-        pi = z_i.softmax(-1)
-        outside = torch.ones_like(pi, dtype=torch.bool).scatter(-1, ids, False)
+        rows = slice(prompt - 1, prompt - 1 + count)
+        ids = ids_rows[i][rows].long()
+        q_head = head_rows[i][rows].double().exp()
+        outside = torch.ones(count, 9, dtype=torch.bool).scatter(-1, ids, False)
         q = torch.cat([q_head, 1 - q_head.sum(-1, keepdim=True)], -1)
-        p = torch.cat([pi.gather(-1, ids), (pi * outside).sum(-1, keepdim=True)], -1)
-        kl = (q * (q.log() - p.log())).sum(-1)
-        lp = z_i.log_softmax(-1).gather(-1, responses[i, :count, None]).squeeze(-1)
-        H = (lp - old[i][:count] + kl).sum()
-        per_response.append((A[i, 0].double() - H).square() / 2)
-    oracle = torch.stack(per_response).sum() / mask.sum()
+        stats = []
+        for logits in (logits_rows[i][rows], anchor_rows[i][rows]):
+            pi = logits.softmax(-1)
+            p = torch.cat([pi.gather(-1, ids), (pi * outside).sum(-1, keepdim=True)], -1)
+            kl = (q * (q.log() - p.log())).sum(-1)
+            lp = logits.log_softmax(-1).gather(-1, responses[i, :count, None]).squeeze(-1)
+            stats.append((p.log(), kl, lp))
+        (log_p, kl, lp), (log_anchor, anchor_kl, anchor_lp) = stats
+        d = log_p - log_anchor
+        variance = (q * (d - (q * d).sum(-1, keepdim=True)).square()).sum(-1)
+        total = total + (-A[i, 0].double() * (lp - anchor_lp + kl - anchor_kl) + variance / 2).sum()
+    oracle = total / mask.sum()
     torch.testing.assert_close(loss, oracle, atol=1e-10, rtol=1e-10)
     actual = torch.autograd.grad(loss, logits_rows, retain_graph=True)
     expected = torch.autograd.grad(oracle, logits_rows)
     for a, e in zip(actual, expected, strict=True):
         torch.testing.assert_close(a, e, atol=1e-10, rtol=1e-10)
     assert "actor/npo_sampler_tail_mass" in metrics
+
+
+def test_training_forward_requires_the_anchor_statistics():
+    data = TensorDict({"input_ids": torch.nested.as_nested_tensor([torch.arange(3)], layout=torch.jagged)}, [1])
+    data["rollout_topk_ids"] = torch.nested.as_nested_tensor([torch.zeros(3, 2, dtype=torch.int32)], layout=torch.jagged)
+    data["rollout_topk_log_probs"] = torch.nested.as_nested_tensor([torch.zeros(3, 2)], layout=torch.jagged)
+    with pytest.raises(RuntimeError, match="anchor"):
+        npo_ppo_loss(actor_config(), data=data, student_logits=torch.zeros(1, 3, 5))
+    tu.assign_non_tensor(data, npo_capture_reference=True)
+    with pytest.raises(RuntimeError, match="no-grad"):
+        npo_ppo_loss(actor_config(), data=data, student_logits=torch.zeros(1, 3, 5))
 
 
 def test_v1_bypass_uses_sampler_logprob_without_old_trainer_forward():
@@ -372,7 +485,7 @@ def test_v1_bypass_uses_sampler_logprob_without_old_trainer_forward():
     torch.testing.assert_close(put.call_args.kwargs["fields"]["old_log_probs"], mu)
 
 
-def residual_training_config():
+def npo_training_config():
     correction = {"bypass_mode": True, "loss_type": "npo", "rollout_is": None, "rollout_rs": None}
     return OmegaConf.create(
         {
@@ -383,6 +496,7 @@ def residual_training_config():
                     "loss_agg_mode": "token-mean",
                     "policy_loss": {"loss_mode": "npo", "rollout_correction": correction},
                 },
+                "ref": {"strategy": "fsdp2"},
                 "rollout": {
                     "name": "vllm",
                     "n": 2,
@@ -407,6 +521,11 @@ def residual_training_config():
         ("actor_rollout_ref.actor.entropy_coeff", 0.01),
         ("actor_rollout_ref.actor.strategy", "megatron"),
         ("actor_rollout_ref.actor.policy_loss.loss_mode", "bypass_mode"),
+        ("actor_rollout_ref.ref.strategy", "megatron"),
+        ("actor_rollout_ref.ref.use_fused_kernels", True),
+        ("actor_rollout_ref.ref.fsdp_config.pad_to_length", True),
+        ("actor_rollout_ref.model.use_fused_kernels", True),
+        ("actor_rollout_ref.model.lora.rank", 8),
         ("actor_rollout_ref.rollout.topk_log_probs", 0),
         ("actor_rollout_ref.rollout.calculate_log_probs", False),
         ("actor_rollout_ref.rollout.logprobs_mode", "raw_logprobs"),
@@ -418,37 +537,32 @@ def residual_training_config():
         ("algorithm.rollout_correction.score_centering", True),
         ("algorithm.rollout_correction.loss_type", "bpo"),
         ("trainer.use_v1", False),
+        ("trainer.v1.trainer_mode", "colocate_async"),
         ("distillation.enabled", True),
     ],
 )
-def test_residual_config_rejects_unsupported_or_mismatched_paths(key, value):
+def test_config_rejects_unsupported_or_mismatched_paths(key, value):
     from verl.utils.config import _validate_bpo_npo_config
 
-    config = residual_training_config()
+    config = npo_training_config()
     _validate_bpo_npo_config(config)
     OmegaConf.update(config, key, value, force_add=True)
     with pytest.raises(ValueError):
         _validate_bpo_npo_config(config)
 
 
-def test_full_vocab_pmd_solution_has_zero_residual_and_gradient():
-    mu = torch.tensor([0.2, 0.3, 0.5], dtype=torch.float64)
-    reward = torch.tensor([-1.0, 0.4, 1.0], dtype=torch.float64)
-    advantage = reward - (mu * reward).sum()
-    z = (mu.log() + advantage).requires_grad_()
-    ids = torch.arange(3)[None].expand(3, 3)
-    out = npo_topk_tail_kl(z[None].expand(3, 3), ids, mu.log()[None].expand(3, 3))
-    lp = z.log_softmax(-1)[:, None]
-    loss, _ = compute_policy_loss_npo(
-        mu.log()[:, None],
-        lp,
-        advantage[:, None],
-        torch.ones_like(lp),
-        config=actor_config(),
-        npo_kl=out["npo_kl"][:, None],
+def test_npo_needs_the_anchor_worker():
+    from verl.trainer.ppo.utils import need_reference_policy
+
+    config = OmegaConf.create(
+        {
+            "algorithm": {"use_kl_in_reward": False},
+            "actor_rollout_ref": {"actor": {"use_kl_loss": False, "policy_loss": {"loss_mode": "npo"}}},
+        }
     )
-    assert loss.item() < 1e-28
-    assert torch.autograd.grad(loss, z)[0].abs().max() < 1e-13
+    assert need_reference_policy(config)
+    config.actor_rollout_ref.actor.policy_loss.loss_mode = "vanilla"
+    assert not need_reference_policy(config)
 
 
 def test_coarse_kl_error_equals_the_discarded_tail_conditional_kl():
@@ -469,7 +583,7 @@ def test_coarse_kl_error_equals_the_discarded_tail_conditional_kl():
 
 
 @pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16, torch.float16])
-def test_shared_normalizer_preserves_full_vocab_residual_with_large_logit_offset(dtype):
+def test_shared_normalizer_preserves_full_vocab_offset_with_large_logit_offset(dtype):
     z = torch.tensor([[1024.0, 1026.0, 1028.0]], dtype=dtype, requires_grad=True)
     q = torch.tensor([[0.2, 0.3, 0.5]], dtype=torch.float64)
     ids = torch.tensor([[0, 1, 2]])
@@ -481,3 +595,45 @@ def test_shared_normalizer_preserves_full_vocab_residual_with_large_logit_offset
     torch.testing.assert_close(h, oracle, atol=2e-12, rtol=2e-12)
     expected = torch.tensor([[-0.2, 0.7, -0.5]], dtype=dtype)
     torch.testing.assert_close(torch.autograd.grad(h.sum(), z)[0], expected)
+
+
+@pytest.mark.parametrize("beta,alpha", [(0.99, 0.90), (0.96, 0.0)])
+def test_anchor_update_matches_the_recursion(beta, alpha):
+    from verl.workers.engine_workers import ActorRolloutRefWorker
+
+    update = ActorRolloutRefWorker.update_actor
+    while hasattr(update, "__wrapped__"):
+        update = update.__wrapped__
+    torch.manual_seed(31)
+    actor = torch.nn.Linear(5, 3).double()
+    anchor = torch.nn.Linear(5, 3).double()
+    anchor.load_state_dict(actor.state_dict())
+
+    def train_mini_batch(data):
+        with torch.no_grad():
+            for p in actor.parameters():
+                p.add_(torch.randn_like(p) * 0.1)
+
+    policy = {"loss_mode": "npo", "npo_beta": beta, "npo_alpha": alpha, "npo_ema_update_every": 1}
+    worker = SimpleNamespace(
+        config=SimpleNamespace(actor={"policy_loss": policy}),
+        enable_routing_replay=False,
+        actor=SimpleNamespace(engine=SimpleNamespace(module=actor), train_mini_batch=train_mini_batch),
+        ref=SimpleNamespace(engine=SimpleNamespace(module=anchor)),
+    )
+    slow = [p.detach().clone() for p in actor.parameters()]
+    for _ in range(20):
+        update(worker, None)
+        for i, (theta, phi) in enumerate(zip(actor.parameters(), anchor.parameters(), strict=True)):
+            slow[i] = beta * slow[i] + (1 - beta) * theta.detach()
+            expected = alpha * theta.detach() + (1 - alpha) * slow[i]
+            # With look-ahead the slow average is kept in FP32.
+            torch.testing.assert_close(phi.detach(), expected, atol=1e-5 if alpha else 1e-12, rtol=0)
+
+
+def test_policy_loss_config_validates_the_anchor_settings():
+    config = PolicyLossConfig(loss_mode="npo", npo_beta=0.99, npo_alpha=0.90, npo_ema_update_every=4)
+    assert (config.npo_beta, config.npo_alpha, config.npo_ema_update_every) == (0.99, 0.90, 4)
+    for bad in ({"npo_ema_update_every": 0}, {"npo_beta": 1.0}, {"npo_alpha": 1.0}, {"npo_kl_chunk_size": 0}):
+        with pytest.raises(ValueError):
+            PolicyLossConfig(**bad)

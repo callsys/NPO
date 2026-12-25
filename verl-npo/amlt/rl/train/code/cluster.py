@@ -31,7 +31,6 @@ TASKS = {"dapo", "countdown", "countdown-async", "agentic-async", "dapo-aime-asy
 IDENTITY_ENV = (
     "ALGO",
     "TASK",
-    "NPO_ANCHOR_MIX",
     "TIS_THRESHOLD",
     "SAMPLER_SYNC_EVERY",
     "SAMPLER_NOISE_SCALE",
@@ -85,8 +84,11 @@ ASYNC_IDENTITY_ENV = (
     "ROLLOUT_GPU_MEM_UTIL", "VAL_BATCH_SIZE", "WEIGHT_DECAY", "GRAD_CLIP",
 )
 IDENTITY_KEY = "config/run-identity.json"
-EARLIER_NAMES = {"BPO_ALPHA": "NPO_ANCHOR_MIX", "BPO_EMA_DECAY": "NPO_BETA", "BPO_EMA_NESTEROV": "NPO_ALPHA",
-                 "BPO_RESIDUAL_SCOPE": "NPO_SCOPE"}
+EARLIER_NAMES = {"BPO_EMA_DECAY": "NPO_BETA", "BPO_EMA_NESTEROV": "NPO_ALPHA"}
+# Settings of earlier records that no longer exist. NPO always used the value listed here;
+# a record with another value was trained with a variant this code does not contain.
+RETIRED_NAMES = {"BPO_ALPHA": ("0", "0.0"), "NPO_ANCHOR_MIX": ("0", "0.0"), "BPO_RESIDUAL_SCOPE": ("token_rb",),
+                 "NPO_SCOPE": ("token_rb",)}
 
 
 def run_identity():
@@ -116,6 +118,10 @@ def bind_identity(blob, resume, *, create_if_missing=False):
         return
     except Exception as error:
         raise RuntimeError(f"{resume} has no readable {IDENTITY_KEY}; its settings cannot be verified") from error
+    for name, accepted in RETIRED_NAMES.items():
+        value = recorded.pop(name, None)
+        if value not in (None, "") and recorded.get("ALGO") == "npo" and value not in accepted:
+            raise ValueError(f"Resume would change the experiment ({name}={value!r} is no longer supported)")
     for earlier, name in EARLIER_NAMES.items():
         if earlier in recorded and name not in recorded:
             recorded[name] = recorded.pop(earlier)

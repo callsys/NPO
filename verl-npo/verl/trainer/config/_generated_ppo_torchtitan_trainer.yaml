@@ -78,9 +78,6 @@ actor_rollout_ref:
       bpo_epsilon: 0.1
       bpo_weight_cap: 3.0
       npo_kl_chunk_size: 256
-      npo_anchor: sampler
-      npo_anchor_mix: 1.0
-      npo_scope: sequence
     clip_ratio_c: 3.0
     loss_agg_mode: token-mean
     loss_scale_factor: null

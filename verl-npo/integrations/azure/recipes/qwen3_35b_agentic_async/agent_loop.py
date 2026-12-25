@@ -3,11 +3,11 @@
 """Multi-turn async AgentLoop for GiGPO environments (ALFWorld, Sokoban, WebShop).
 
 Supports ALL verl-sc RL algorithms seamlessly in `separate_async` mode:
-- GRPO, GSPO, BPO-paper, SC, TIS+SC, NPO and all BPO-v2/v3 variants.
+- GRPO, GSPO, BPO-paper, SC, TIS+SC and NPO.
 - Aligns per-token `response_mask` (1 for assistant tokens, 0 for env/boundary tokens),
   `response_logprobs`, AND sampler top-k heads (`response_topk_ids`, `response_topk_log_probs`,
   `response_support_complete`) across multi-turn Continuous Token merges so that Score
-  Centering and BPO-residual work identically to single-turn Countdown.
+  Centering and NPO work identically to single-turn Countdown.
 - Routes each dataset sample to its environment (`alfworld`, `sokoban`, `webshop`) via
   `extra_info["env_name"]` so a single async training run simultaneously trains on all
   three environments with per-environment validation metrics (`val-core/alfworld/...`,

@@ -77,7 +77,7 @@ All rows, including GRPO, SC and the ablations, can be recomputed from the logs 
 
 | Part | File |
 |---|---|
-| NPO loss | `verl-npo/verl/trainer/ppo/core_algos.py`, `compute_policy_loss_npo` (`npo_scope=token_rb`) |
+| NPO loss | `verl-npo/verl/trainer/ppo/core_algos.py`, `compute_policy_loss_npo` |
 | Variance regularizer over the behavior distribution (top-128 tokens plus one tail bucket) | `verl-npo/verl/trainer/ppo/npo.py` |
 | Nesterov anchor update | `verl-npo/verl/workers/engine_workers.py`, `ActorRolloutRefWorker.update_actor` |
 | Asynchronous trainer | `verl-npo/verl/trainer/ppo/v1/trainer_separate_async.py` |
@@ -105,9 +105,6 @@ The method-specific overrides of NPO, i.e. what the preset `ALGO=npo` adds to th
 
 ```
 actor_rollout_ref.actor.policy_loss.loss_mode=npo
-actor_rollout_ref.actor.policy_loss.npo_scope=token_rb
-actor_rollout_ref.actor.policy_loss.npo_anchor=trainer
-actor_rollout_ref.actor.policy_loss.npo_anchor_mix=0.0
 actor_rollout_ref.actor.policy_loss.npo_beta=0.99        # β
 actor_rollout_ref.actor.policy_loss.npo_alpha=0.90     # α
 actor_rollout_ref.actor.policy_loss.npo_ema_update_every=1

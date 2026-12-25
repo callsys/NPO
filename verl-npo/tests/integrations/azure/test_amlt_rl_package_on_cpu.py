@@ -343,7 +343,6 @@ def test_resume_is_bound_to_the_settings_that_define_the_experiment(monkeypatch,
     (tmp_path / "SOURCE_REVISION").write_text("aaaa\n")
     settings = {
         "ALGO": "npo",
-        "NPO_ANCHOR_MIX": "0.5",
         "TIS_THRESHOLD": "2.0",
         "EXTRA_OVERRIDES": "",
         "MODEL_BLOB_DIR": "https://a/model",
@@ -364,7 +363,7 @@ def test_resume_is_bound_to_the_settings_that_define_the_experiment(monkeypatch,
     # Same ALGO and run name, but the effective objective or its inputs change.
     changes = {
         "EXTRA_OVERRIDES": "actor_rollout_ref.actor.policy_loss.npo_alpha=0.5",
-        "NPO_ANCHOR_MIX": "0.2",
+        "TIS_THRESHOLD": "3.0",
         "MODEL_BLOB_DIR": "https://a/other-model",
         "NNODES": "8",
     }

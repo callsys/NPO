@@ -1726,45 +1726,6 @@ class PPOTrainer(ABC):
         metrics.update(global_balance_stats)
         return batch
 
-    def _compute_npo_anchor(self, batch: KVBatchMeta, metrics: dict) -> KVBatchMeta:
-        """Freeze pre-update trainer statistics on this rollout's sampler partition.
-
-        TransferQueue stores the FP64 outputs in full prediction-row layout, so
-        response extraction happens once in the loss. All minibatches/epochs use
-        the same cache. The next rollout calls this method again before updating.
-        """
-        actor = self.config.actor_rollout_ref.actor
-        metadata = {
-            "npo_capture_anchor": True,
-            "npo": True,
-            "calculate_entropy": False,
-            "compute_loss": False,
-            "temperature": self.config.actor_rollout_ref.rollout.temperature,
-            # Use the actor's token budget rather than the separate logprob budget
-            # to reduce differences due to forward batching and kernel selection.
-            "max_token_len_per_gpu": actor.ppo_max_token_len_per_gpu,
-            "micro_batch_size_per_gpu": actor.ppo_micro_batch_size_per_gpu,
-        }
-        previous = {key: batch.extra_info[key] for key in metadata if key in batch.extra_info}
-        batch.extra_info.update(metadata)
-        try:
-            output = self.actor_rollout_wg.compute_log_prob(batch)
-            assert len(output) == len(batch)
-        finally:
-            for key in metadata:
-                batch.extra_info.pop(key, None)
-            batch.extra_info.update(previous)
-
-        fields = ["npo_anchor_log_probs", "npo_anchor_kl", "response_mask"]
-        data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=fields)
-        valid = data["response_mask"].values().bool()
-        for key in fields[:2]:
-            values = response_from_nested(data[key], data["response_mask"]).values()
-            if values.dtype != torch.float64 or not torch.isfinite(values[valid]).all():
-                raise ValueError(f"{key} must preserve FP64 and be finite on valid response tokens.")
-        metrics["actor/npo_anchor_kl"] = values[valid].mean().item() if valid.any() else 0.0
-        return batch
-
     def _compute_old_log_prob(self, batch: KVBatchMeta, metrics: dict) -> KVBatchMeta:
         """Compute the old log prob of the batch."""
         # Operating Mode Selection:
@@ -1779,17 +1740,6 @@ class PPOTrainer(ABC):
             )
             data["old_log_probs"] = data.pop("rollout_log_probs")
             tq.kv_batch_put(keys=batch.keys, partition_id=batch.partition_id, fields=data)
-            policy = self.config.get("actor_rollout_ref", {}).get("actor", {}).get("policy_loss", {})
-            npo_anchor_mix = float(policy.get("npo_anchor_mix", 1.0))
-            npo_scope = policy.get("npo_scope", "sequence")
-            pure_ref_single_anchor = (
-                policy.get("loss_mode") == "npo"
-                and policy.get("npo_anchor", "sampler") == "trainer"
-                and npo_anchor_mix == 0.0
-                and npo_scope in ("sequence", "token", "token_rb")
-            )
-            if policy.get("npo_anchor", "sampler") == "trainer" and not pure_ref_single_anchor:
-                return self._compute_npo_anchor(batch, metrics)
             return batch
 
         # 1. compute log probs
@@ -1851,7 +1801,7 @@ class PPOTrainer(ABC):
     def _compute_ref_log_prob(self, batch: KVBatchMeta, metrics: dict) -> KVBatchMeta:
         """Compute the reference log prob of the batch."""
         policy = self.config.actor_rollout_ref.actor.policy_loss
-        dual_anchor = policy.get("loss_mode") == "npo" and policy.get("npo_anchor_mix", 1.0) < 1
+        npo = policy.get("loss_mode") == "npo"
         # 1. compute log probs
         metadata = {
             "calculate_entropy": False,
@@ -1860,9 +1810,9 @@ class PPOTrainer(ABC):
         }
         if self.ref_in_actor:
             metadata["no_lora_adapter"] = True
-        if dual_anchor:
+        if npo:
             if self.ref_in_actor:
-                raise ValueError("NPO dual anchor requires a separate frozen reference worker.")
+                raise ValueError("npo requires a separate anchor worker.")
             metadata.update(npo_capture_reference=True, npo=True)
         previous = {key: batch.extra_info[key] for key in metadata if key in batch.extra_info}
         batch.extra_info.update(metadata)
@@ -1877,14 +1827,14 @@ class PPOTrainer(ABC):
                 batch.extra_info.pop(key, None)
             batch.extra_info.update(previous)
 
-        # R02 statistics retain full prediction-row layout in TransferQueue.
+        # NPO anchor statistics retain full prediction-row layout in TransferQueue.
         # Only the legacy ref_log_prob field uses response layout.
-        log_prob_key = "npo_ref_log_probs" if dual_anchor else "log_probs"
+        log_prob_key = "npo_ref_log_probs" if npo else "log_probs"
         fields = [log_prob_key, "response_mask"]
-        if dual_anchor:
+        if npo:
             fields.append("npo_ref_kl")
         data = tq.kv_batch_get(keys=batch.keys, partition_id=batch.partition_id, select_fields=fields)
-        if dual_anchor:
+        if npo:
             valid = data["response_mask"].values().bool()
             for key in ("npo_ref_log_probs", "npo_ref_kl"):
                 values = response_from_nested(data[key], data["response_mask"]).values()

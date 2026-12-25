@@ -201,31 +201,17 @@ class PPOTrainerSeparateAsync(PPOTrainer):
             )
 
     def _compute_old_log_prob(self, batch: KVBatchMeta, metrics: dict) -> KVBatchMeta:
-        """Version-aware old_log_probs / npo_anchor computation for Decoupled PPO & NPO.
+        """Version-aware old_log_probs computation for Decoupled PPO.
 
         Uses save_model_to_cpu / restore_model_from_cpu across a parameter_sync_step cycle
         so all mini-batches within the cycle share the same stable cycle-start local anchor π_0:
         - local_trigger_step == 0: Current weights are π_0 -> save to CPU, compute directly.
         - local_trigger_step >= 1: Save current weights -> restore π_0 -> compute -> restore current.
-        In bypass mode without trainer-anchored NPO, delegates directly to the base class.
+        In bypass mode, delegates directly to the base class.
         """
         rollout_corr_config = self.config.algorithm.get("rollout_correction", None)
         bypass_recomputing_logprobs = rollout_corr_config and rollout_corr_config.get("bypass_mode", False)
-        policy = self.config.get("actor_rollout_ref", {}).get("actor", {}).get("policy_loss", {})
-        npo_anchor_mix = float(policy.get("npo_anchor_mix", 1.0))
-        npo_scope = policy.get("npo_scope", "sequence")
-        pure_ref_single_anchor = (
-            policy.get("loss_mode") == "npo"
-            and policy.get("npo_anchor", "sampler") == "trainer"
-            and npo_anchor_mix == 0.0
-            and npo_scope in ("sequence", "token", "token_rb")
-        )
-        needs_cycle_anchor = (not bypass_recomputing_logprobs) or (
-            policy.get("loss_mode") == "npo"
-            and policy.get("npo_anchor", "sampler") == "trainer"
-            and not pure_ref_single_anchor
-        )
-        if not needs_cycle_anchor or self.parameter_sync_step <= 1:
+        if bypass_recomputing_logprobs or self.parameter_sync_step <= 1:
             return super()._compute_old_log_prob(batch, metrics)
 
         if self.local_trigger_step == 0:

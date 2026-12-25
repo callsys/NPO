@@ -132,7 +132,7 @@ class RolloutCorrectionConfig(BaseConfig):
             Default: False (decoupled mode)
 
         loss_type (str): Loss function type in bypass mode (bypass_mode=True).
-            - "npo": Response-level squared BPO residual with top-k + tail KL.
+            - "npo": Nesterov Policy Optimization on the sampler's top-k + tail partition.
               Requires the v1 FSDP logits hook and loss_mode="npo".
             - "bpo": Bellman Policy Optimization's smoothed complementary-probability weight,
               without additional IS, rejection sampling, or score centering.
@@ -229,7 +229,7 @@ class RolloutCorrectionConfig(BaseConfig):
 
     @classmethod
     def bypass_npo(cls) -> "RolloutCorrectionConfig":
-        """Squared trajectory residual with sampler top-k + tail KL, without IS/RS."""
+        """NPO on the sampler's top-k + tail partition, without IS/RS."""
         return cls(bypass_mode=True, loss_type="npo", rollout_is=None, rollout_rs=None)
 
     @classmethod

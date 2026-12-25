@@ -121,84 +121,8 @@ def _validate_score_centering_config(config: DictConfig) -> None:
 
 
 def _validate_bpo_npo_config(config: DictConfig) -> None:
-    """Keep BPO on the real sampler distribution in both trainer implementations."""
+    """Keep BPO and NPO on the real sampler distribution and on the code paths that support them."""
     policy_loss = config.actor_rollout_ref.actor.policy_loss
-    alpha = policy_loss.get("npo_anchor_mix", 1.0)
-    if not math.isfinite(alpha) or not 0 <= alpha <= 1:
-        raise ValueError("policy_loss.npo_anchor_mix must be finite and in [0, 1].")
-    if alpha < 1:
-        if policy_loss.get("loss_mode") != "npo":
-            raise ValueError("npo_anchor_mix < 1 requires loss_mode='npo'.")
-        if (config.trainer.get("v1") or {}).get("trainer_mode", "sync") not in ("sync", "separate_async"):
-            raise ValueError("BPO dual anchor requires trainer.v1.trainer_mode in ('sync', 'separate_async').")
-        model = config.actor_rollout_ref.get("model") or {}
-        if model.get("use_fused_kernels", False):
-            raise ValueError("BPO dual anchor requires model.use_fused_kernels=False for full logits.")
-        if (
-            (model.get("lora") or {}).get("rank", 0) > 0
-            or model.get("lora_rank", 0) > 0
-            or model.get("lora_adapter_path") is not None
-        ):
-            raise ValueError("BPO dual anchor currently requires full fine-tuning with a separate frozen reference.")
-        ref = config.actor_rollout_ref.get("ref") or {}
-        if ref.get("strategy") not in ("fsdp", "fsdp2"):
-            raise ValueError("BPO dual anchor requires a FSDP/FSDP2 reference worker.")
-        if ref.get("use_fused_kernels", False):
-            raise ValueError("BPO dual anchor requires ref.use_fused_kernels=False for the logits hook.")
-        if (ref.get("fsdp_config") or {}).get("pad_to_length", False):
-            raise ValueError("BPO dual anchor does not support reference fsdp_config.pad_to_length.")
-    anchor = policy_loss.get("npo_anchor", "sampler")
-    if anchor not in ("sampler", "trainer"):
-        raise ValueError("policy_loss.npo_anchor must be 'sampler' or 'trainer'.")
-    if anchor == "trainer":
-        if policy_loss.get("loss_mode") != "npo":
-            raise ValueError("npo_anchor='trainer' requires loss_mode='npo'.")
-        if (config.trainer.get("v1") or {}).get("trainer_mode", "sync") not in ("sync", "separate_async"):
-            raise ValueError("BPO trainer anchor requires trainer.v1.trainer_mode in ('sync', 'separate_async').")
-    scope = policy_loss.get("npo_scope", "sequence")
-    valid_scopes = (
-        "sequence",
-        "token",
-        "token_rb",
-        "token_rb_fisher",
-        "token_rb_rkl",
-        "token_rb_fkl",
-        "token_rb_js",
-        "token_rb_chi2",
-        "token_rb_he",
-        "token_rb_soft_he",
-        "token_rb_ada",
-        "token_rb_pi0_fisher",
-        "token_rb_combo",
-        "token_probl2",
-        "pmd_mean",
-        "rebel",
-        "tb_vargrad",
-        "klpo",
-        "dro_ref",
-    )
-    if scope not in valid_scopes:
-        raise ValueError(f"policy_loss.npo_scope must be one of {valid_scopes}.")
-    if scope in (
-        "token",
-        "token_rb",
-        "token_rb_fisher",
-        "token_rb_rkl",
-        "token_rb_fkl",
-        "token_rb_js",
-        "token_rb_chi2",
-        "token_rb_he",
-        "token_rb_soft_he",
-        "token_rb_ada",
-        "token_rb_pi0_fisher",
-        "token_rb_combo",
-        "token_probl2",
-    ) and (policy_loss.get("loss_mode") != "npo" or anchor != "trainer"):
-        raise ValueError(f"npo_scope={scope!r} requires loss_mode='npo' and npo_anchor='trainer'.")
-    if scope == "token_rb_fisher" and alpha >= 1:
-        raise ValueError("npo_scope='token_rb_fisher' requires npo_anchor_mix < 1 (frozen ref).")
-    if scope in ("tb_vargrad", "klpo", "dro_ref", "pmd_mean", "rebel") and policy_loss.get("loss_mode") != "npo":
-        raise ValueError(f"npo_scope={scope!r} requires loss_mode='npo'.")
     algorithm_rc = config.algorithm.get("rollout_correction") or {}
     actor_rc = policy_loss.get("rollout_correction") or {}
     if not (
@@ -245,11 +169,29 @@ def _validate_bpo_npo_config(config: DictConfig) -> None:
         ):
             raise ValueError("npo requires token-mean or seq-mean-token-sum without loss_scale_factor.")
         if actor.get("use_kl_loss", False) or config.algorithm.get("use_kl_in_reward", False):
-            raise ValueError("npo includes KL inside its residual; disable independent KL penalties.")
+            raise ValueError("npo includes its own regularizer; disable independent KL penalties.")
         if actor.get("entropy_coeff", 0) != 0:
             raise ValueError("npo currently requires entropy_coeff=0.")
         if (config.get("distillation") or {}).get("enabled", False):
             raise ValueError("npo cannot be combined with distillation.")
+        if (config.trainer.get("v1") or {}).get("trainer_mode", "sync") not in ("sync", "separate_async"):
+            raise ValueError("npo requires trainer.v1.trainer_mode in ('sync', 'separate_async').")
+        model = config.actor_rollout_ref.get("model") or {}
+        if model.get("use_fused_kernels", False):
+            raise ValueError("npo requires model.use_fused_kernels=False for full logits.")
+        if (
+            (model.get("lora") or {}).get("rank", 0) > 0
+            or model.get("lora_rank", 0) > 0
+            or model.get("lora_adapter_path") is not None
+        ):
+            raise ValueError("npo currently requires full fine-tuning with a separate anchor worker.")
+        ref = config.actor_rollout_ref.get("ref") or {}
+        if ref.get("strategy") not in ("fsdp", "fsdp2"):
+            raise ValueError("npo requires a FSDP/FSDP2 anchor worker.")
+        if ref.get("use_fused_kernels", False):
+            raise ValueError("npo requires ref.use_fused_kernels=False for the logits hook.")
+        if (ref.get("fsdp_config") or {}).get("pad_to_length", False):
+            raise ValueError("npo does not support reference fsdp_config.pad_to_length.")
         if config.algorithm.get("adv_estimator") not in ("rloo", "rloo_vectorized", "grpo"):
             raise ValueError("npo requires a response-level rloo or grpo advantage.")
         if rollout.get("n", 1) < 2:

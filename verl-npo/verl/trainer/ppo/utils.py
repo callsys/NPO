@@ -81,8 +81,8 @@ def need_reference_policy(
     """Given the config, do we need ref policy."""
     actor = config.actor_rollout_ref.actor
     policy = actor.get("policy_loss") or {}
-    dual_anchor = policy.get("loss_mode") == "npo" and policy.get("npo_anchor_mix", 1.0) < 1
-    return config.algorithm.get("use_kl_in_reward", False) or actor.use_kl_loss or dual_anchor
+    npo = policy.get("loss_mode") == "npo"
+    return config.algorithm.get("use_kl_in_reward", False) or actor.use_kl_loss or npo
 
 
 def need_teacher_policy(

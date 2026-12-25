@@ -1,7 +1,7 @@
-"""CPU unit tests for the clean async Countdown BPO-v3 setting:
-1. PolicyLossConfig validates npo_ema_update_every.
-2. OnlineNLLEvaluator produces exact zero deltas on baseline, tracks sharpening (tau* > 1)
+"""CPU unit tests for the asynchronous setting:
+1. OnlineNLLEvaluator produces exact zero deltas on baseline, tracks sharpening (tau* > 1)
    and genuine degradation accurately on a tiny causal LM.
+2. Trainer/anchor colocation and the rollout weight mismatch wiring.
 """
 
 from __future__ import annotations
@@ -25,20 +25,6 @@ class _TinyLM(nn.Module):
 
     def forward(self, input_ids: torch.Tensor, use_cache: bool = False):
         return SimpleNamespace(logits=self.head(self.emb(input_ids)))
-
-
-def test_npo_ema_update_every_validation():
-    cfg = PolicyLossConfig(
-        loss_mode="npo",
-        npo_anchor="trainer",
-        npo_anchor_mix=0.0,
-        npo_scope="token_rb",
-        npo_beta=0.96,
-        npo_ema_update_every=4,
-    )
-    assert cfg.npo_ema_update_every == 4
-    with pytest.raises(ValueError):
-        PolicyLossConfig(npo_ema_update_every=0)
 
 
 def test_online_nll_evaluator_baseline_and_sharpening():
@@ -100,68 +86,4 @@ def test_role_actor_ref_colocation_and_nccl_mismatch_wiring():
     dw = torch.full_like(w0, 0.25)
     noisy_2 = dict(mm.weights([("w", (w0 + dw).clone())], 2, "cpu", clean=False))["w"]
     assert torch.allclose(noisy_2 - (w0 + dw), noisy_1 - w0, atol=1e-6)
-
-
-def test_pure_ref_single_anchor_matches_explicit_anchor_cancellation():
-    """Verify npo_anchor_mix=0 + token_rb without npo_anchor_* matches explicit pi_0 identically."""
-    from omegaconf import OmegaConf
-    from verl.trainer.ppo.core_algos import compute_policy_loss_npo
-
-    torch.manual_seed(42)
-    B, T = 4, 8
-    log_prob = torch.randn(B, T, requires_grad=True)
-    old_log_prob = torch.randn(B, T)
-    npo_kl = torch.rand(B, T).requires_grad_(True)
-    npo_rb_var = torch.rand(B, T).requires_grad_(True)
-    advantages = torch.randn(B, 1).expand(B, T).contiguous()
-    response_mask = torch.ones(B, T)
-    anchor_lp = torch.randn(B, T)
-    anchor_kl = torch.rand(B, T)
-    ref_lp = torch.randn(B, T)
-    ref_kl = torch.rand(B, T)
-
-    cfg = OmegaConf.create(
-        {
-            "policy_loss": {
-                "loss_mode": "npo",
-                "npo_anchor": "trainer",
-                "npo_anchor_mix": 0.0,
-                "npo_scope": "token_rb",
-                "rollout_correction": {"bypass_mode": True, "loss_type": "npo", "rollout_is": None},
-            },
-            "loss_scale_factor": None,
-            "global_batch_info": {"dp_size": 1},
-        }
-    )
-
-    loss_with_anchor, _ = compute_policy_loss_npo(
-        old_log_prob=old_log_prob,
-        log_prob=log_prob,
-        advantages=advantages,
-        response_mask=response_mask,
-        loss_agg_mode="token-mean",
-        config=cfg,
-        npo_kl=npo_kl,
-        npo_rb_var=npo_rb_var,
-        npo_anchor_log_probs=anchor_lp,
-        npo_anchor_kl=anchor_kl,
-        npo_ref_log_probs=ref_lp,
-        npo_ref_kl=ref_kl,
-    )
-    loss_pure_ref, _ = compute_policy_loss_npo(
-        old_log_prob=old_log_prob,
-        log_prob=log_prob,
-        advantages=advantages,
-        response_mask=response_mask,
-        loss_agg_mode="token-mean",
-        config=cfg,
-        npo_kl=npo_kl,
-        npo_rb_var=npo_rb_var,
-        npo_anchor_log_probs=None,
-        npo_anchor_kl=None,
-        npo_ref_log_probs=ref_lp,
-        npo_ref_kl=ref_kl,
-    )
-    assert torch.allclose(loss_with_anchor, loss_pure_ref, atol=1e-12, rtol=1e-12)
-
 

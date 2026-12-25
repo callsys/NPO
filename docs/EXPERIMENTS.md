@@ -23,6 +23,12 @@ records (one line of each configuration dump in the logs, one key of each `run-i
 listed in `blobs.json` are those of the files in this repository. The training and evaluation results are
 unchanged.
 
+The library in this repository contains only the methods of the paper. The configuration dumps in the logs
+still list a few options of the development version that selected among earlier variants of the method
+(`npo_anchor=trainer`, `npo_scope=token_rb`, `npo_anchor_mix=0.0`, and anchor-update options that were
+switched off). The runs used the values shown there, which is the one path this library implements; these
+options no longer exist and `NPO_ANCHOR_MIX` was therefore dropped from the job files.
+
 ## From job file to training command
 
 1. `amlt run job.yaml` uploads `code/` and starts `bash batch-node.sh` on every node.

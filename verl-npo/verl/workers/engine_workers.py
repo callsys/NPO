@@ -453,11 +453,9 @@ class TrainingWorker(Worker, DistProfilerExtension):
 
         # for sft training, we need to compute loss in eval
         loss_function = self.loss_fn if compute_loss else None
-        if tu.get(data, key="npo_capture_anchor", default=False) or tu.get(
-            data, key="npo_capture_reference", default=False
-        ):
+        if tu.get(data, key="npo_capture_reference", default=False):
             if compute_loss or self.loss_fn is None:
-                raise ValueError("NPO frozen-statistics capture requires compute_loss=False and the NPO logits hook.")
+                raise ValueError("NPO anchor capture requires compute_loss=False and the NPO logits hook.")
             loss_function = self.loss_fn
 
         with (
@@ -645,9 +643,9 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
             self.ref = self.ref_worker_cls(config=ref_training_config)
             self.ref.reset()
             policy = self.config.actor.get("policy_loss") or {}
-            if policy.get("loss_mode") == "npo" and policy.get("npo_anchor_mix", 1.0) < 1:
-                # Reference weights stay at model.path; actor checkpoint loading
-                # and rollout weight synchronization never update this worker.
+            if policy.get("loss_mode") == "npo":
+                # The anchor starts at model.path and is moved only by update_actor; actor
+                # checkpoint loading and rollout weight synchronization never update this worker.
                 npo_config = omega_conf_to_dataclass(self.config.actor)
                 self.ref.set_loss_fn(partial(npo_ppo_loss, config=npo_config))
             self.set_dispatch_collect(mesh_name="ref", **self.ref.get_dispatch_collect())
@@ -713,7 +711,7 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
                 self.loss_fn = partial(ppo_loss, config=actor_config)
             self.actor = self.actor_worker_cls(config=actor_training_config)
             self.actor.reset()
-            if actor_config.policy_loss.npo_anchor == "trainer":
+            if actor_config.policy_loss.loss_mode == "npo":
                 validate_npo_anchor_model(self.actor.engine.module)
             self.actor.set_loss_fn(self.loss_fn)
             self.set_dispatch_collect(mesh_name="actor", **self.actor.get_dispatch_collect())
@@ -798,24 +796,10 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
         ema_decay = float(policy.get("npo_beta", 0.0) or 0.0)
         ema_update_every = max(1, int(policy.get("npo_ema_update_every", 1) or 1))
         ema_nesterov = float(policy.get("npo_alpha", 0.0) or 0.0)
-        ema_holt = bool(policy.get("npo_ema_holt", False))
-        ema_holt_damping = float(policy.get("npo_ema_holt_damping", 0.95) or 0.95)
-        ema_snr_scale = float(policy.get("npo_ema_snr_scale", 0.0) or 0.0)
-        ema_spectral_k = float(policy.get("npo_ema_spectral_k", 0.0) or 0.0)
-        decoupled_pull = float(policy.get("npo_decoupled_pull", 0.0) or 0.0)
         has_ref = ema_decay > 0.0 and hasattr(self, "ref") and self.ref is not None
 
         self._npo_ema_call_count = getattr(self, "_npo_ema_call_count", 0) + 1
         do_ema_this_call = has_ref and (self._npo_ema_call_count % ema_update_every == 0)
-
-        decoupled_ref_snapshot = None
-        if do_ema_this_call and decoupled_pull > 0.0 and ema_nesterov > 0.0:
-            # Preserve unmutated ref_k before Nesterov overwrites ref_p.data in-place.
-            with torch.no_grad():
-                decoupled_ref_snapshot = {
-                    name: ref_p.data.detach().clone()
-                    for name, ref_p in self.ref.engine.module.named_parameters()
-                }
 
         if do_ema_this_call and ema_nesterov > 0.0:
             # Initialize FP32 slow EMA anchor m_k on ref_p.device (CPU RAM when offloaded)
@@ -827,51 +811,11 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
                         for name, ref_p in self.ref.engine.module.named_parameters()
                     }
 
-        snr_pre_params = None
-        if do_ema_this_call and ema_snr_scale > 0.0:
-            # Snapshot pre-update actor params (CPU-offloaded or matching ref device) to compute
-            # optimizer-agnostic step displacement delta_k = theta_{k+1} - theta_k.
-            with torch.no_grad():
-                actor_params_pre = dict(self.actor.engine.module.named_parameters())
-                snr_pre_params = {
-                    name: act_p.data.detach().to(device=ref_p.device, dtype=torch.float32).clone()
-                    for name, ref_p in self.ref.engine.module.named_parameters()
-                    if (act_p := actor_params_pre.get(name)) is not None
-                    and ref_p.shape == act_p.shape
-                }
-
         output = self.actor.train_mini_batch(data=data)
 
         if do_ema_this_call:
             with torch.no_grad():
                 actor_params = dict(self.actor.engine.module.named_parameters())
-
-                if decoupled_pull > 0.0:
-                    # AdamW-style decoupled pull toward pre-update ref anchor ref_k (immune to Adam's sqrt(v)):
-                    #   theta_{k+1} <- (1 - rho) * theta_{k+1} + rho * ref_k
-                    for name, ref_p in self.ref.engine.module.named_parameters():
-                        act_p = actor_params.get(name)
-                        if act_p is not None and ref_p.shape == act_p.shape:
-                            src_ref = decoupled_ref_snapshot[name] if decoupled_ref_snapshot is not None else ref_p.data
-                            ref_in_act = src_ref.to(device=act_p.device, dtype=act_p.dtype)
-                            act_p.data.mul_(1.0 - decoupled_pull).add_(ref_in_act, alpha=decoupled_pull)
-
-                if ema_snr_scale > 0.0:
-                    if not hasattr(self, "_npo_snr_state"):
-                        self._npo_snr_state = {"step": 0, "m": {}, "v": {}}
-                    self._npo_snr_state["step"] += 1
-                    snr_step = self._npo_snr_state["step"]
-                    snr_m = self._npo_snr_state["m"]
-                    snr_v = self._npo_snr_state["v"]
-                    snr_beta1, snr_beta2 = 0.9, 0.99
-                    bc1 = 1.0 - snr_beta1**snr_step
-                    bc2 = 1.0 - snr_beta2**snr_step
-
-                if ema_holt:
-                    if not hasattr(self, "_npo_holt_v"):
-                        self._npo_holt_v = {}
-                    sqrt_beta = ema_decay**0.5
-                    holt_gamma = (1.0 - sqrt_beta) / (1.0 + sqrt_beta)
 
                 for name, ref_p in self.ref.engine.module.named_parameters():
                     act_p = actor_params.get(name)
@@ -893,93 +837,6 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
                         self._npo_nesterov_slow[name] = m_buf
                         ref_f32 = m_buf.mul(1.0 - ema_nesterov).add(act_f32, alpha=ema_nesterov)
                         ref_p.data.copy_(ref_f32.to(dtype=ref_p.dtype))
-                    elif ema_holt:
-                        # Critically-damped Holt second-order EMA (HPO):
-                        #   m_k = beta * (m_{k-1} + phi * v_{k-1}) + (1 - beta) * theta_k
-                        #   v_k = (1 - gamma) * v_{k-1} + gamma * (m_k - m_{k-1})
-                        # where gamma = (1 - sqrt(beta)) / (1 + sqrt(beta)) gives critical damping
-                        # (zero steady-state ramp lag, no direct feedthrough of theta_k spikes).
-                        # Velocity state v lives on ref_p.device (CPU RAM when ref param_offload=true)
-                        # in FP32 to prevent BF16 underflow of small gamma * delta_m updates.
-                        m_prev = ref_p.data.float()
-                        act_f32 = act_p.data.to(device=ref_p.device, dtype=torch.float32)
-                        v_prev = self._npo_holt_v.get(name)
-                        if v_prev is None:
-                            v_prev = torch.zeros_like(m_prev)
-                        elif v_prev.device != m_prev.device:
-                            v_prev = v_prev.to(device=m_prev.device)
-                        m_new = ema_decay * (m_prev + ema_holt_damping * v_prev) + (1.0 - ema_decay) * act_f32
-                        v_new = (1.0 - holt_gamma) * v_prev + holt_gamma * (m_new - m_prev)
-                        ref_p.data.copy_(m_new.to(dtype=ref_p.dtype))
-                        self._npo_holt_v[name] = v_new
-                    elif ema_snr_scale > 0.0:
-                        # Optimizer-agnostic displacement SNR adaptive EMA (works identically for SGD/Adam/Muon):
-                        # Track EMA of step displacement d_k = theta_{k+1} - theta_k and squared displacement d_k^2.
-                        # Coherent task params (high SNR = m_hat^2 / (v_hat + eps)) track faster;
-                        # oscillating generic noise params (low SNR) stay tightly anchored.
-                        pre = snr_pre_params.get(name) if snr_pre_params is not None else None
-                        if pre is None:
-                            raise RuntimeError(f"npo_ema_snr_scale > 0 missing pre-update snapshot for {name}")
-                        disp = act_data.float() - pre
-                        if name not in snr_m:
-                            snr_m[name] = torch.zeros_like(disp)
-                            snr_v[name] = torch.zeros_like(disp)
-                        m_buf = snr_m[name].to(device=disp.device)
-                        v_buf = snr_v[name].to(device=disp.device)
-                        m_buf.mul_(snr_beta1).add_(disp, alpha=1.0 - snr_beta1)
-                        v_buf.mul_(snr_beta2).addcmul_(disp, disp, value=1.0 - snr_beta2)
-                        snr_m[name] = m_buf
-                        snr_v[name] = v_buf
-                        m_hat = m_buf / bc1
-                        v_hat = v_buf / bc2
-                        snr = (m_hat * m_hat) / (v_hat + 1e-12)
-                        base_rate = 1.0 - ema_decay
-                        rate = (base_rate * ema_snr_scale * snr).clamp(
-                            min=0.1 * base_rate, max=min(0.5, 4.0 * base_rate)
-                        )
-                        ref_p.data.add_((act_data - ref_p.data) * rate.to(dtype=ref_p.dtype))
-                    elif ema_spectral_k > 0.0:
-                        # Muon-inspired spectral high-pass EMA on 2D parameters (DP-invariant & GPU-accelerated):
-                        # D = act - ref; scale D_norm = D / (||D||_F + eps);
-                        # cubic high-pass D_hp = D_norm @ (D_norm^T @ D_norm) suppresses small singular values
-                        # (sigma_i^3 vs sigma_i) so coherent low-rank task directions enter ref faster while
-                        # diffuse high-rank forgetting noise stays anchored.
-                        act_local = act_p.data.to_local() if hasattr(act_p.data, "to_local") else act_p.data
-                        ref_local = ref_p.data.to_local() if hasattr(ref_p.data, "to_local") else ref_p.data
-                        compute_dev = act_local.device
-                        local_d = (act_local.float() - ref_local.to(device=compute_dev, dtype=torch.float32))
-                        if local_d.ndim == 2 and min(local_d.shape) >= 2:
-                            is_sharded = hasattr(act_p.data, "device_mesh") and act_p.data.device_mesh is not None
-                            frob_sq = (local_d * local_d).sum()
-                            if is_sharded and torch.distributed.is_initialized():
-                                fsdp_group = act_p.data.device_mesh.get_group(0)
-                                torch.distributed.all_reduce(frob_sq, op=torch.distributed.ReduceOp.SUM, group=fsdp_group)
-                            else:
-                                fsdp_group = None
-                            frob = frob_sq.sqrt()
-                            if float(frob) > 1e-12:
-                                u = local_d / frob
-                                if fsdp_group is not None:
-                                    # Row-sharded U [m/dp, n]: G = U^T U [n, n] summed across FSDP ranks is exact!
-                                    gram = u.transpose(0, 1) @ u
-                                    torch.distributed.all_reduce(gram, op=torch.distributed.ReduceOp.SUM, group=fsdp_group)
-                                    cubic = u @ gram
-                                    c_norm_sq = (cubic * cubic).sum()
-                                    torch.distributed.all_reduce(c_norm_sq, op=torch.distributed.ReduceOp.SUM, group=fsdp_group)
-                                    c_norm = c_norm_sq.sqrt().clamp_min(1e-12)
-                                else:
-                                    if u.shape[0] <= u.shape[1]:
-                                        cubic = (u @ u.transpose(0, 1)) @ u
-                                    else:
-                                        cubic = u @ (u.transpose(0, 1) @ u)
-                                    c_norm = cubic.norm().clamp_min(1e-12)
-                                k_blend = min(ema_spectral_k, 1.0)
-                                hp = (1.0 - k_blend) * local_d + k_blend * (frob / c_norm) * cubic
-                                ref_local.add_(hp.to(device=ref_local.device, dtype=ref_local.dtype), alpha=1.0 - ema_decay)
-                            else:
-                                ref_p.data.mul_(ema_decay).add_(act_data, alpha=1.0 - ema_decay)
-                        else:
-                            ref_p.data.mul_(ema_decay).add_(act_data, alpha=1.0 - ema_decay)
                     else:
                         # Standard Polyak EMA: ref_param <- beta * ref_param + (1 - beta) * actor_param.
                         ref_p.data.mul_(ema_decay).add_(act_data, alpha=1.0 - ema_decay)

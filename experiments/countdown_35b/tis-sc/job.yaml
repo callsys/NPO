@@ -12,7 +12,6 @@ environment:
   env:
     ALGO: "tis-sc"
     TASK: "countdown-async"
-    NPO_ANCHOR_MIX: "0.0"
     TIS_THRESHOLD: "2.0"
     TOTAL_POLICY_UPDATES: "3200"
     PROMPTS_PER_UPDATE: "16"

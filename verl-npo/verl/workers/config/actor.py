@@ -89,14 +89,9 @@ class PolicyLossConfig(BaseConfig):
         bpo_epsilon (float): Positive additive smoothing for BPO's complementary-probability ratio.
         bpo_weight_cap (float): Positive upper cap on BPO's detached token weight.
         npo_kl_chunk_size (int): Token chunk size for the checkpointed top-k + tail KL workspace.
-        npo_anchor (str): Residual anchor: actual sampler, or the pre-update trainer (R01).
-        npo_anchor_mix (float): Local-anchor weight in R02; 1 disables the long-term reference anchor.
-        npo_scope (str): 'sequence' sums token feedback before squaring; 'token' (BPO-v2,
-            trainer anchor only) squares each token's own residual before summing;
-            'token_rb' (RB-BPO-v2, trainer anchor only) replaces the single-token squared feedback
-            with the closed-form Rao-Blackwellized variance over the sampler partition;
-            'tb_vargrad' / 'klpo' / 'dro_ref' implement off-policy PMD regression baselines without
-            vocabulary centering (using sampled log-ratios only).
+        npo_beta (float): Decay of the slow average m <- beta * m + (1 - beta) * theta; 0 keeps the anchor fixed.
+        npo_alpha (float): Look-ahead weight of the anchor phi <- alpha * theta + (1 - alpha) * m.
+        npo_ema_update_every (int): Number of update_actor calls between anchor updates.
         rollout_correction (RolloutCorrectionConfig): Configuration for rollout correction.
     """
 
@@ -110,101 +105,25 @@ class PolicyLossConfig(BaseConfig):
     bpo_epsilon: float = 0.1
     bpo_weight_cap: float = 3.0
     npo_kl_chunk_size: int = 256
-    npo_anchor: str = "sampler"
-    npo_anchor_mix: float = 1.0
-    npo_scope: str = "sequence"
     npo_beta: float = 0.0
     npo_ema_update_every: int = 1
     npo_alpha: float = 0.0
-    npo_ema_holt: bool = False
-    npo_ema_holt_damping: float = 0.95
-    npo_ema_snr_scale: float = 0.0
-    npo_ema_spectral_k: float = 0.0
-    npo_decoupled_pull: float = 0.0
     rollout_correction: RolloutCorrectionConfig = field(default_factory=RolloutCorrectionConfig)
 
     def __post_init__(self):
-        """Validate the numerical parameters of practical and residual BPO."""
+        """Validate the numerical parameters of BPO and NPO."""
         for name in ("bpo_epsilon", "bpo_weight_cap"):
             value = getattr(self, name)
             if not math.isfinite(value) or value <= 0:
                 raise ValueError(f"policy_loss.{name} must be finite and positive.")
         if not isinstance(self.npo_kl_chunk_size, int) or self.npo_kl_chunk_size <= 0:
             raise ValueError("policy_loss.npo_kl_chunk_size must be a positive integer.")
-        if self.npo_anchor not in ("sampler", "trainer"):
-            raise ValueError("policy_loss.npo_anchor must be 'sampler' or 'trainer'.")
-        if self.npo_anchor == "trainer" and self.loss_mode != "npo":
-            raise ValueError("npo_anchor='trainer' requires loss_mode='npo'.")
-        if not math.isfinite(self.npo_anchor_mix) or not 0 <= self.npo_anchor_mix <= 1:
-            raise ValueError("policy_loss.npo_anchor_mix must be finite and in [0, 1].")
-        if self.npo_anchor_mix != 1 and self.loss_mode != "npo":
-            raise ValueError("npo_anchor_mix < 1 requires loss_mode='npo'.")
         if not math.isfinite(self.npo_beta) or not 0 <= self.npo_beta < 1:
             raise ValueError("policy_loss.npo_beta must be finite and in [0, 1).")
         if not isinstance(self.npo_ema_update_every, int) or self.npo_ema_update_every < 1:
             raise ValueError("policy_loss.npo_ema_update_every must be a positive integer.")
         if not math.isfinite(self.npo_alpha) or not 0 <= self.npo_alpha < 1:
             raise ValueError("policy_loss.npo_alpha must be finite and in [0, 1).")
-        if not isinstance(self.npo_ema_holt, bool):
-            raise ValueError("policy_loss.npo_ema_holt must be a boolean.")
-        if not math.isfinite(self.npo_ema_holt_damping) or not 0 < self.npo_ema_holt_damping <= 1:
-            raise ValueError("policy_loss.npo_ema_holt_damping must be finite and in (0, 1].")
-        if not math.isfinite(self.npo_ema_snr_scale) or self.npo_ema_snr_scale < 0:
-            raise ValueError("policy_loss.npo_ema_snr_scale must be finite and non-negative.")
-        if not math.isfinite(self.npo_ema_spectral_k) or self.npo_ema_spectral_k < 0:
-            raise ValueError("policy_loss.npo_ema_spectral_k must be finite and non-negative.")
-        if not math.isfinite(self.npo_decoupled_pull) or not 0 <= self.npo_decoupled_pull < 1:
-            raise ValueError("policy_loss.npo_decoupled_pull must be finite and in [0, 1).")
-        valid_scopes = (
-            "sequence",
-            "token",
-            "token_rb",
-            "token_rb_fisher",
-            "token_rb_rkl",
-            "token_rb_fkl",
-            "token_rb_js",
-            "token_rb_chi2",
-            "token_rb_he",
-            "token_rb_soft_he",
-            "token_rb_ada",
-            "token_rb_pi0_fisher",
-            "token_rb_combo",
-            "token_probl2",
-            "pmd_mean",
-            "rebel",
-            "tb_vargrad",
-            "klpo",
-            "dro_ref",
-        )
-        if self.npo_scope not in valid_scopes:
-            raise ValueError(f"policy_loss.npo_scope must be one of {valid_scopes}.")
-        trainer_scopes = (
-            "token",
-            "token_rb",
-            "token_rb_fisher",
-            "token_rb_rkl",
-            "token_rb_fkl",
-            "token_rb_js",
-            "token_rb_chi2",
-            "token_rb_he",
-            "token_rb_soft_he",
-            "token_rb_ada",
-            "token_rb_pi0_fisher",
-            "token_rb_combo",
-            "token_probl2",
-        )
-        if self.npo_scope in trainer_scopes and (
-            self.loss_mode != "npo" or self.npo_anchor != "trainer"
-        ):
-            raise ValueError(
-                f"npo_scope={self.npo_scope!r} requires loss_mode='npo' and npo_anchor='trainer'."
-            )
-        if self.npo_scope == "token_rb_fisher" and self.npo_anchor_mix >= 1:
-            raise ValueError("npo_scope='token_rb_fisher' requires npo_anchor_mix < 1 (frozen ref).")
-        if self.npo_scope in ("tb_vargrad", "klpo", "dro_ref", "pmd_mean", "rebel") and (
-            self.loss_mode != "npo"
-        ):
-            raise ValueError(f"npo_scope={self.npo_scope!r} requires loss_mode='npo'.")
 
 
 @dataclass

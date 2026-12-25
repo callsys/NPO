@@ -17,7 +17,6 @@ environment:
     # paper's small setting; prepare.sh fills it in with TASK=countdown).
     TASK: "dapo"
     # Algorithm knobs read by train_algo.sh. Leave the defaults for the standard comparison.
-    NPO_ANCHOR_MIX: "0.5"
     TIS_THRESHOLD: "2.0"
     # Deliberate sampler mismatch (stress tests, off by default). SAMPLER_SYNC_EVERY=K hands the sampler
     # new weights only every K optimizer steps; SAMPLER_NOISE_SCALE=s adds fixed relative Gaussian noise

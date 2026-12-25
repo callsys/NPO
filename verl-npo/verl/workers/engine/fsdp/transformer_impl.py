@@ -1160,7 +1160,7 @@ class FSDPEngineWithLMHead(FSDPEngine):
             # packed length and slices them with the Ulysses rule only, which does not know about
             # the static pad, so the token streams would silently misalign.
             raise RuntimeError(
-                "pad_to_length is not supported with top-K distillation, score centering or NPO residual: the "
+                "pad_to_length is not supported with top-K distillation, score centering or NPO: the "
                 "teacher/rollout top-k tensors are sliced with the Ulysses pad rule, which does "
                 "not know about the static pad. Disable pad_to_length for these runs."
             )
@@ -1455,7 +1455,7 @@ class FSDPEngineWithLMHead(FSDPEngine):
                         model_output[k] = torch.nested.nested_tensor_from_jagged(v, cu_seqlens)
 
                 # npo_logits_processor already computes exact sampled-token log_probs
-                # (npo_log_probs / npo_anchor_log_probs / npo_ref_log_probs), so skip the redundant
+                # (npo_log_probs / npo_ref_log_probs), so skip the redundant
                 # full-vocab logprobs_from_logits pass over [T, V] whenever npo is active.
                 skip_logprobs_from_logits = distillation_only or npo
                 if not skip_logprobs_from_logits:
@@ -1483,7 +1483,7 @@ class FSDPEngineWithLMHead(FSDPEngine):
                 if not (distillation_only or npo):
                     log_probs = torch.nested.nested_tensor_from_jagged(log_probs, cu_seqlens)
                 elif npo:
-                    for _lp_key in ("npo_log_probs", "npo_anchor_log_probs", "npo_ref_log_probs"):
+                    for _lp_key in ("npo_log_probs", "npo_ref_log_probs"):
                         if _lp_key in model_output:
                             log_probs = model_output[_lp_key]
                             break
@@ -1571,7 +1571,7 @@ class FSDPEngineWithLMHead(FSDPEngine):
                     if not (distillation_only or npo):
                         log_probs = torch.nested.nested_tensor_from_jagged(log_probs, cu_seqlens)
                     elif npo:
-                        for _lp_key in ("npo_log_probs", "npo_anchor_log_probs", "npo_ref_log_probs"):
+                        for _lp_key in ("npo_log_probs", "npo_ref_log_probs"):
                             if _lp_key in model_output:
                                 log_probs = model_output[_lp_key]
                                 break

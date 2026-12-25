@@ -77,13 +77,10 @@ score_centering() { # rollout_is
     correction reinforce "$1" true
 }
 
-npo() { # anchor scope alpha
+npo() {
     printf '%s\n' "${logits_hook[@]}" \
         actor_rollout_ref.actor.policy_loss.loss_mode=npo \
-        "actor_rollout_ref.actor.policy_loss.npo_kl_chunk_size=${NPO_KL_CHUNK_SIZE:-256}" \
-        "actor_rollout_ref.actor.policy_loss.npo_anchor=$1" \
-        "actor_rollout_ref.actor.policy_loss.npo_scope=$2" \
-        "actor_rollout_ref.actor.policy_loss.npo_anchor_mix=$3"
+        "actor_rollout_ref.actor.policy_loss.npo_kl_chunk_size=${NPO_KL_CHUNK_SIZE:-256}"
     correction npo null false
 }
 
@@ -123,7 +120,7 @@ case "$algo" in
     sc) specific=$(score_centering null) ;;
     tis-sc) specific=$(score_centering token) ;;
     npo)
-        specific=$(npo trainer token_rb "${NPO_ANCHOR_MIX:-0.0}")
+        specific=$(npo)
         specific+=$'\n'"actor_rollout_ref.actor.policy_loss.npo_beta=${NPO_BETA:-0.99}"
         specific+=$'\n'"actor_rollout_ref.actor.policy_loss.npo_alpha=${NPO_ALPHA:-0.90}"
         specific+=$'\n'actor_rollout_ref.ref.fsdp_config.param_offload=true

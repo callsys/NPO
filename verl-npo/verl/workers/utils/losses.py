@@ -128,47 +128,14 @@ def ppo_loss(config: ActorConfig, model_output, data: TensorDict, dp_group=None)
             if key not in model_output:
                 raise RuntimeError(f"npo requires {key} from the logits processor.")
             policy_loss_kwargs[key] = no_padding_2_padding(model_output[key], original_data)
-        npo_anchor_mix = float(config.policy_loss.get("npo_anchor_mix", 1.0))
-        npo_scope = config.policy_loss.get("npo_scope", "sequence")
-        pure_ref_single_anchor = (
-            config.policy_loss.get("npo_anchor", "sampler") == "trainer"
-            and npo_anchor_mix == 0.0
-            and npo_scope in ("sequence", "token", "token_rb")
-        )
-        if config.policy_loss.get("npo_anchor", "sampler") == "trainer" and not pure_ref_single_anchor:
-            for key in ("npo_anchor_log_probs", "npo_anchor_kl"):
-                if key not in original_data:
-                    raise RuntimeError(f"NPO trainer anchor requires frozen {key} from the pre-update forward.")
-                # Anchor outputs keep the full prediction-row layout in TransferQueue.
-                policy_loss_kwargs[key] = no_padding_2_padding(original_data[key], original_data)
-        if config.policy_loss.get("npo_anchor_mix", 1.0) < 1:
-            for key in ("npo_ref_log_probs", "npo_ref_kl"):
-                if key not in original_data:
-                    raise RuntimeError(f"NPO dual anchor requires frozen {key} from the reference forward.")
-                policy_loss_kwargs[key] = no_padding_2_padding(original_data[key], original_data)
-        if config.policy_loss.get("npo_scope", "sequence") in (
-            "token_rb",
-            "token_rb_fisher",
-            "token_rb_rkl",
-            "token_rb_fkl",
-            "token_rb_js",
-            "token_rb_chi2",
-            "token_rb_he",
-            "token_rb_soft_he",
-            "token_rb_ada",
-            "token_rb_pi0_fisher",
-            "token_rb_combo",
-            "token_probl2",
-        ):
-            if "npo_rb_var" not in model_output:
-                raise RuntimeError("RB npo scope requires npo_rb_var from the logits processor.")
-            policy_loss_kwargs["npo_rb_var"] = no_padding_2_padding(model_output["npo_rb_var"], original_data)
-            if "npo_sampler_entropy" in model_output:
-                policy_loss_kwargs["npo_sampler_entropy"] = no_padding_2_padding(
-                    model_output["npo_sampler_entropy"], original_data
-                )
-        if "uid" in original_data:
-            policy_loss_kwargs["npo_uids"] = original_data["uid"]
+        for key in ("npo_ref_log_probs", "npo_ref_kl"):
+            if key not in original_data:
+                raise RuntimeError(f"npo requires frozen {key} from the anchor forward.")
+            # Anchor outputs keep the full prediction-row layout in TransferQueue.
+            policy_loss_kwargs[key] = no_padding_2_padding(original_data[key], original_data)
+        if "npo_rb_var" not in model_output:
+            raise RuntimeError("npo requires npo_rb_var from the logits processor.")
+        policy_loss_kwargs["npo_rb_var"] = no_padding_2_padding(model_output["npo_rb_var"], original_data)
     pg_loss, pg_metrics = policy_loss_fn(
         old_log_prob=old_log_prob,
         log_prob=log_prob,

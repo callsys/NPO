@@ -88,37 +88,14 @@ policy_loss:
   # Bound the vocabulary workspace; intermediates are recomputed in backward.
   npo_kl_chunk_size: 256
 
-  # R01: freeze the pre-update trainer logprob and sampler KL once per rollout.
-  npo_anchor: sampler
-
-  # R02 local-anchor weight; below 1 adds a frozen long-term reference inside the residual.
-  npo_anchor_mix: 1.0
-
-  # BPO-v2: "token" squares each token's own residual (trainer anchor only); "sequence" sums first.
-  npo_scope: sequence
-
-  # Polyak EMA decay for moving-average anchor (0 disables; e.g. 0.96 updates ref worker toward actor).
+  # Decay beta of the slow average m <- beta * m + (1 - beta) * theta (0 keeps the anchor fixed).
   npo_beta: 0.0
 
-  # Number of update_actor calls between EMA updates (default 1; e.g. 4 in separate_async matches 1 sync rollout step).
+  # Number of update_actor calls between anchor updates.
   npo_ema_update_every: 1
 
-  # Nesterov-EMA lead coefficient alpha_n in [0, 1): ref_{k+1} = beta*ref_k + (1-beta)*theta_{k+1} + alpha_n*beta*(theta_{k+1}-theta_k).
+  # Look-ahead weight alpha in [0, 1) of the anchor phi <- alpha * theta + (1 - alpha) * m.
   npo_alpha: 0.0
-
-  # Critically-damped Holt second-order EMA (HPO): zero steady-state lag with no direct feedthrough of theta_k.
-  # Uses closed-form critical damping gamma = (1 - sqrt(beta)) / (1 + sqrt(beta)) and trend damping phi in (0, 1].
-  npo_ema_holt: false
-  npo_ema_holt_damping: 0.95
-
-  # Adam-SNR adaptive EMA scaling (>= 0; 0 disables): scales (1-beta) per-parameter by m^2/(v+eps) from Adam state.
-  npo_ema_snr_scale: 0.0
-
-  # Muon-inspired spectral high-pass EMA (> 0; 0 disables): suppresses small singular values of (actor - ref) via cubic matrix polynomial.
-  npo_ema_spectral_k: 0.0
-
-  # AdamW-style decoupled pull toward ref after Adam step (in [0, 1); 0 disables): actor <- (1-rho)*actor + rho*ref.
-  npo_decoupled_pull: 0.0
 
 # Constant C in Dual-clip PPO; clips when advantage < 0 and ratio > C
 clip_ratio_c: 3.0

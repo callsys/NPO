@@ -10,16 +10,12 @@ environment variables read by the recipe `integrations/azure/recipes/qwen3_4b_da
 
 | Paper | Configuration key | Job variable | Value in the paper's NPO runs |
 |---|---|---|---|
-| NPO loss | `loss_mode=npo`, `npo_scope=token_rb`, `npo_anchor=trainer` | `ALGO=npo` | — |
+| NPO loss | `loss_mode=npo` | `ALGO=npo` | — |
 | Memory decay β | `npo_beta` | `NPO_BETA` | 0.99 |
 | Lookahead α | `npo_alpha` | `NPO_ALPHA` | 0.90 |
-| Weight of a per-cycle local anchor relative to the Nesterov anchor (0 in NPO: Nesterov anchor only) | `npo_anchor_mix` | `NPO_ANCHOR_MIX` | 0.0 |
 | Anchor update period | `npo_ema_update_every` | `EMA_UPDATE_EVERY_UPDATES` | 1 (every optimizer update) |
 | Top-K of the behavior distribution stored per token | `rollout.topk_log_probs` | `SAMPLER_TOPK` | 128 |
 
-`npo_anchor_mix` is not a hyperparameter of NPO. It is the weight of a second, local anchor (the trainer
-weights at the start of a synchronization cycle); the Nesterov anchor gets weight `1 - npo_anchor_mix`. NPO
-uses 0, i.e. the Nesterov anchor alone.
 The KL weight is fixed at 1; there is no such parameter.
 
 `ALGO=npo` resolves to:
@@ -27,9 +23,6 @@ The KL weight is fixed at 1; there is no such parameter.
 ```
 actor_rollout_ref.actor.policy_loss.loss_mode=npo
 actor_rollout_ref.actor.policy_loss.npo_kl_chunk_size=256
-actor_rollout_ref.actor.policy_loss.npo_anchor=trainer
-actor_rollout_ref.actor.policy_loss.npo_scope=token_rb
-actor_rollout_ref.actor.policy_loss.npo_anchor_mix=0.0
 actor_rollout_ref.actor.policy_loss.npo_beta=0.99
 actor_rollout_ref.actor.policy_loss.npo_alpha=0.90
 actor_rollout_ref.actor.use_fused_kernels=false
@@ -75,6 +68,11 @@ and the aggregation. The variance term over the behavior distribution is compute
 - The behavior distribution is the one recorded at generation time (`bypass_mode=true`): the sampler's
   top-128 tokens plus one tail bucket.
 - Aggregation is `token-mean`: the sum of the per-token losses divided by the number of valid tokens.
+- Logged quantities: `actor/npo_B_*` and `actor/npo_token_B_*` are statistics of the offset to the anchor
+  h (per response and per token), `actor/npo_token_rb_var_mean` is the variance term, and
+  `actor/npo_ref_kl` is the KL from the behavior distribution to the anchor. `actor/npo_H_*` and
+  `actor/npo_token_H_*` are always 0; they are kept so that new runs write the same columns as the logs
+  in `experiments/`.
 
 ## Compared methods
 
