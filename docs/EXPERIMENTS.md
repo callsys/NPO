@@ -18,9 +18,9 @@ every AIME job.
 Identifiers of the infrastructure (accounts, subscriptions, clusters, storage, registry, user names, IP
 addresses, platform job ids) were replaced in job files, logs and metric files. IP addresses and ids are
 replaced consistently, so lines that refer to the same node still do. The logs were written by earlier
-revisions of the library and use its earlier names: `npo` for the NPO loss, `npo_beta` for β,
-`npo_alpha` for α, `npo_anchor_mix` for the anchor mix, and a KL weight `npo_eta` (1.0 in every NPO run)
-that the library in this repository has fixed at 1 and no longer exposes.
+revisions of the library; identifiers of the NPO implementation in the logs and metric files were renamed to
+the names used in this repository, and all logged values are unchanged. The configuration dumps in the logs
+also list a KL weight `npo_eta` (1.0 in every NPO run), which the library has fixed at 1 and no longer exposes.
 
 ## From job file to training command
 

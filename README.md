@@ -185,7 +185,8 @@ tables in `experiments/paper_tables/` and reports 37 of 37 rows reproduced (32 r
 Each `experiments/<group>/<method>/` contains `job.yaml` (all hyperparameters), `launch.sh`, `run.json`,
 `logs/` (stdout and stderr of every node, for every attempt whose logs the platform kept) and `metrics/` (the
 metric files written during training, for every attempt). Account names, cluster names, IP addresses and other identifiers of the infrastructure were
-replaced in the job files and logs; the training and evaluation output itself is unchanged.
+replaced in the job files and logs, and identifiers of the NPO implementation in the logs and metric files were renamed to the names
+used in this repository; all logged values are unchanged.
 
 ## 6. Acknowledgment
 
