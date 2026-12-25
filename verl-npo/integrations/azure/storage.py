@@ -171,7 +171,7 @@ class BlobStore:
                 raise TransferError(
                     diagnostic(
                         self.settings,
-                        "azcopy is unavailable; run integrations/azure/setup.sh",
+                        "azcopy is unavailable; launcher/install.sh installs it into tools/",
                         stderr=str(exc),
                     )
                 ) from None

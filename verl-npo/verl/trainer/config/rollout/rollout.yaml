@@ -253,8 +253,8 @@ topk_log_probs: 0
 sampler_weight_quant: none
 sampler_weight_quant_group_size: 128
 
-# Asynchronous training: generate each training response in chunks of this many tokens, every further
-# chunk under the weights of the next cycle (0: off).
+# Asynchronous training: a training response longer than this many tokens is generated in chunks of
+# this size; a further chunk waits for a later version of the weights (0: off).
 async_partial_chunk_tokens: 0
 
 # [Experimental] agent loop based rollout configs

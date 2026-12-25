@@ -36,7 +36,7 @@ algorithm.rollout_correction.score_centering=false
 
 It also emits the `rollout_correction` settings on the actor side, which the configuration check requires.
 The shared configuration sets `algorithm.norm_adv_by_std_in_grpo=false` (only `bpo-paper` overrides it),
-`actor_rollout_ref.actor.loss_agg_mode=token-mean` and `rollout.calculate_log_probs=true`. `python3 tools/show_config.py experiments/<group>/<method>` prints the complete list of
+`actor_rollout_ref.actor.loss_agg_mode=token-mean` and `rollout.calculate_log_probs=true`. `python3 tools/show_config.py experiments/<group>/<method>`, run from the repository root, prints the complete list of
 overrides of a run.
 
 ## The anchor

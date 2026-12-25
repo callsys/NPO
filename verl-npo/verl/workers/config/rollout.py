@@ -264,13 +264,14 @@ class RolloutConfig(BaseConfig):
     # Sampler top-k log-probs per generated token and support-recording budget for score centering; 0 disables.
     topk_log_probs: int = 0
     # Quantisation of the weights held by the rollout servers: 'none' or 'fp4' (W4A16 E2M1 with one
-    # scale per group), see verl/workers/rollout/sampler_quantization.py. Validation always uses the
-    # trainer's weights.
+    # scale per group), see verl/workers/rollout/sampler_quantization.py. With the separate_async trainer,
+    # validation uses the trainer's weights.
     sampler_weight_quant: str = "none"
     sampler_weight_quant_group_size: int = 128
-    # Asynchronous training only; 0 disables. A training response is generated in chunks of this many
-    # tokens, and each further chunk waits until the rollout server holds the weights of the next
-    # cycle, so that one response is sampled from several successive policies. Not used in validation.
+    # Asynchronous training only; 0 disables. A training response longer than this many tokens is
+    # generated in chunks of this size, and a further chunk waits until the rollout server holds a later
+    # version of the weights, so that one response can be sampled from several successive policies. Not
+    # used in validation.
     async_partial_chunk_tokens: int = 0
 
     agent: AgentLoopConfig = field(default_factory=AgentLoopConfig)

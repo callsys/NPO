@@ -1,6 +1,6 @@
 # Storage, checkpoints and the tasks of the experiments
 
-Paths are relative to `verl-npo/`.
+Paths in the table are relative to `verl-npo/integrations/azure/`.
 
 | Path | Content |
 |---|---|
@@ -29,7 +29,7 @@ Paths are relative to `verl-npo/`.
 
 Scalar metrics go to `metrics/metrics.jsonl`; the files under `experiments/*/*/metrics/` of this repository
 are these files. `config/run-identity.json` records the settings that define the experiment
-(`launcher/cluster.py`, `IDENTITY_ENV`); a resumed job must have the same values.
+(`verl-npo/launcher/cluster.py`, `IDENTITY_ENV`); a resumed job must have the same values.
 
 A checkpoint is committed after every node has uploaded its part and the hashes have been verified
 (`COMMITTED.json`), and `latest.json` is written after that. Restore downloads all parts of a committed

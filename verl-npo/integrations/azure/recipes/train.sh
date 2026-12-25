@@ -12,8 +12,9 @@
 #   bpo-paper          Bellman Policy Optimization
 #
 # All methods share the model, data, batch, optimizer, group-centred advantage, token-mean
-# reduction and hardware layout; the method block at the end is the complete difference
-# between two runs.
+# reduction and hardware layout. A method differs from grpo by its block at the end; a later
+# override of a key replaces an earlier one (gspo and bpo-paper replace shared values this way),
+# and EXTRA_OVERRIDES of the job file comes last.
 #
 # One policy update is one optimizer step on PROMPTS_PER_UPDATE prompts x 8 responses. The
 # rollout servers receive new weights every WEIGHT_SYNC_EVERY_UPDATES updates (one cycle), and
@@ -65,6 +66,7 @@ save_every_cycles=$((SAVE_EVERY_UPDATES > 0 ? (SAVE_EVERY_UPDATES + WEIGHT_SYNC_
 # ---- model, data, hardware
 MODEL_PATH=${MODEL_PATH:?}
 DATA_DIR=${DATA_DIR:?}
+TIS_THRESHOLD=${TIS_THRESHOLD:?}
 MAX_PROMPT_LENGTH=${MAX_PROMPT_LENGTH:-$default_prompt}
 MAX_RESPONSE_LENGTH=${MAX_RESPONSE_LENGTH:?}
 ENABLE_THINKING=${ENABLE_THINKING:?}
@@ -105,8 +107,8 @@ shared=(
     +trainer.online_ood_nll.enable=true
     "+trainer.online_ood_nll.docs_per_domain=${ONLINE_NLL_DOCS:?}"
     "+trainer.online_ood_nll.max_tokens=${ONLINE_NLL_MAX_TOKENS:?}"
-    "data.train_files=${TRAIN_FILE:-$DATA_DIR/train.parquet}"
-    "data.val_files=${VAL_FILE:-$DATA_DIR/eval.parquet}"
+    "data.train_files=$DATA_DIR/train.parquet"
+    "data.val_files=$DATA_DIR/eval.parquet"
     "data.train_batch_size=$prompts_per_cycle"
     data.gen_batch_size=1
     "data.val_batch_size=${VAL_BATCH_SIZE:?}"
@@ -182,8 +184,9 @@ shared=(
     # the trainer and validation use the full-precision weights.
     "actor_rollout_ref.rollout.sampler_weight_quant=${SAMPLER_WEIGHT_QUANT:?}"
     "actor_rollout_ref.rollout.sampler_weight_quant_group_size=${SAMPLER_WEIGHT_QUANT_GROUP_SIZE:?}"
-    # A response is generated in chunks of this many tokens; each further chunk waits for the
-    # weights of the next cycle, so one response spans several versions of the policy.
+    # A training response longer than this many tokens is generated in chunks of this size. A
+    # further chunk waits for a later version of the weights (within the warm-up window), so that
+    # one response can span several versions of the policy.
     "actor_rollout_ref.rollout.async_partial_chunk_tokens=${ASYNC_PARTIAL_CHUNK_TOKENS:?}"
     "actor_rollout_ref.rollout.val_kwargs.n=${VAL_N:-8}"
     actor_rollout_ref.rollout.val_kwargs.do_sample=true
@@ -216,15 +219,16 @@ esac
 correction() { # loss_type rollout_is score_centering
     local key
     for key in algorithm.rollout_correction +actor_rollout_ref.actor.policy_loss.rollout_correction; do
-        printf '%s\n' \
-            "$key.bypass_mode=true" \
-            "$key.loss_type=$1" \
-            "$key.rollout_is=$2" \
-            "$key.rollout_is_threshold=${TIS_THRESHOLD:?}" \
-            "$key.rollout_is_batch_normalize=false" \
-            "$key.rollout_rs=null" \
-            "$key.rollout_rs_threshold=null" \
+        method+=(
+            "$key.bypass_mode=true"
+            "$key.loss_type=$1"
+            "$key.rollout_is=$2"
+            "$key.rollout_is_threshold=$TIS_THRESHOLD"
+            "$key.rollout_is_batch_normalize=false"
+            "$key.rollout_rs=null"
+            "$key.rollout_rs_threshold=null"
             "$key.score_centering=$3"
+        )
     done
 }
 # Full logits in the trainer and the sampler's top-128 token probabilities, for SC and NPO.
@@ -233,8 +237,9 @@ sampler_head=(
     actor_rollout_ref.rollout.logprobs_mode=processed_logprobs
     actor_rollout_ref.rollout.topk_log_probs=128
 )
+method=()
 case "$algo" in
-    grpo) method=() ;;
+    grpo) ;;
     grpo-no-recompute)
         method=(algorithm.rollout_correction.bypass_mode=true
             actor_rollout_ref.rollout.logprobs_mode=processed_logprobs)
@@ -247,29 +252,28 @@ case "$algo" in
         ;;
     bpo-paper)
         # arXiv:2609.15987, Eqs. 14-15, with the advantage divided by the group standard deviation.
-        mapfile -t method < <(printf '%s\n' \
-            algorithm.norm_adv_by_std_in_grpo=true \
-            actor_rollout_ref.rollout.logprobs_mode=processed_logprobs \
-            actor_rollout_ref.actor.policy_loss.loss_mode=bpo \
-            actor_rollout_ref.actor.policy_loss.bpo_epsilon=0.1 \
-            actor_rollout_ref.actor.policy_loss.bpo_weight_cap=3.0
-            correction bpo null false)
+        method=(algorithm.norm_adv_by_std_in_grpo=true
+            actor_rollout_ref.rollout.logprobs_mode=processed_logprobs
+            actor_rollout_ref.actor.policy_loss.loss_mode=bpo
+            actor_rollout_ref.actor.policy_loss.bpo_epsilon=0.1
+            actor_rollout_ref.actor.policy_loss.bpo_weight_cap=3.0)
+        correction bpo null false
         ;;
     sc)
-        mapfile -t method < <(printf '%s\n' "${sampler_head[@]}" \
-            actor_rollout_ref.actor.policy_loss.loss_mode=bypass_mode; correction reinforce null true)
+        method=("${sampler_head[@]}" actor_rollout_ref.actor.policy_loss.loss_mode=bypass_mode)
+        correction reinforce null true
         ;;
     tis-sc)
-        mapfile -t method < <(printf '%s\n' "${sampler_head[@]}" \
-            actor_rollout_ref.actor.policy_loss.loss_mode=bypass_mode; correction reinforce token true)
+        method=("${sampler_head[@]}" actor_rollout_ref.actor.policy_loss.loss_mode=bypass_mode)
+        correction reinforce token true
         ;;
     npo)
-        mapfile -t method < <(printf '%s\n' "${sampler_head[@]}" \
-            actor_rollout_ref.actor.policy_loss.loss_mode=npo \
-            "actor_rollout_ref.actor.policy_loss.npo_beta=${NPO_BETA:?}" \
-            "actor_rollout_ref.actor.policy_loss.npo_alpha=${NPO_ALPHA:?}" \
-            "actor_rollout_ref.actor.policy_loss.npo_ema_update_every=${EMA_UPDATE_EVERY_UPDATES:?}"
-            correction npo null false)
+        method=("${sampler_head[@]}"
+            actor_rollout_ref.actor.policy_loss.loss_mode=npo
+            "actor_rollout_ref.actor.policy_loss.npo_beta=${NPO_BETA:?}"
+            "actor_rollout_ref.actor.policy_loss.npo_alpha=${NPO_ALPHA:?}"
+            "actor_rollout_ref.actor.policy_loss.npo_ema_update_every=${EMA_UPDATE_EVERY_UPDATES:?}")
+        correction npo null false
         ;;
     *) echo "unknown algorithm: $algo" >&2; echo "$usage" >&2; exit 2 ;;
 esac

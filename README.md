@@ -182,7 +182,7 @@ tables in `experiments/paper_tables/` and reports 37 of 37 rows reproduced (32 r
 
 † = old log-probabilities taken from the rollout sampler instead of being recomputed by the trainer.
 
-Each `experiments/<group>/<method>/` contains `job.yaml` (all hyperparameters), `launch.sh`, `run.json`,
+Each `experiments/<group>/<method>/` contains `job.yaml` (the settings of the run), `launch.sh`, `run.json`,
 `logs/` (stdout and stderr of every node, for every attempt whose logs the platform kept) and `metrics/` (the
 metric files written during training, for every attempt).
 

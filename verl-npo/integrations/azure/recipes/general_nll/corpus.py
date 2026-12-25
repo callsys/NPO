@@ -10,69 +10,6 @@ from __future__ import annotations
 import json
 import re
 
-# Default stratified 9-domain pretraining & general corpus specification:
-#   1. wikipedia:    clean Wikipedia encyclopedic prose (WikiText-103 test)
-#   2. fineweb_edu:  high-educational-value web articles (FineWeb-Edu score >= 4)
-#   3. c4_web:       broad general English web prose (AllenAI C4 validation)
-#   4. books_pg19:   long-form literary & narrative prose (PG-19 test books)
-#   5. science_arxiv: scientific & technical papers (arXiv test)
-#   6. biomed_pubmed: biomedical & clinical research articles (PubMed test)
-#   7. news_cnn:     journalistic & world-events prose (CNN/DailyMail test)
-#   8. code:         clean Python source code (CodeParrot clean valid)
-#   9. chat_nonmath: non-math general chat / writing (UltraChat test_sft)
-DEFAULT_CORPUS_SPEC = {
-    "wikipedia": {
-        "repo": "Salesforce/wikitext",
-        "config": "wikitext-103-raw-v1",
-        "split": "test",
-        "revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
-        "docs": 120,
-    },
-    "fineweb_edu": {
-        "repo": "HuggingFaceFW/fineweb-edu",
-        "config": "sample-10BT",
-        "split": "train",
-        "revision": "main",
-        "docs": 120,
-    },
-    "c4_web": {
-        "repo": "allenai/c4",
-        "data_files": "en/c4-validation.00000-of-00008.json.gz",
-        "docs": 120,
-    },
-    "books_pg19": {
-        "repo": "emozilla/pg19-test",
-        "data_files": "data/test-00000-of-00001-29a571947c0b5ccc.parquet",
-        "docs": 120,
-    },
-    "science_arxiv": {
-        "repo": "ccdv/arxiv-summarization",
-        "data_files": "document/test-00000-of-00001.parquet",
-        "docs": 120,
-    },
-    "biomed_pubmed": {
-        "repo": "ccdv/pubmed-summarization",
-        "data_files": "document/test-00000-of-00001.parquet",
-        "docs": 120,
-    },
-    "news_cnn": {
-        "repo": "abisee/cnn_dailymail",
-        "data_files": "1.0.0/test-00000-of-00001.parquet",
-        "docs": 120,
-    },
-    "code": {
-        "repo": "codeparrot/codeparrot-clean-valid",
-        "data_files": "file-000000000054.json.gz",
-        "docs": 120,
-    },
-    "chat_nonmath": {
-        "repo": "HuggingFaceH4/ultrachat_200k",
-        "split": "test_sft",
-        "revision": "main",
-        "docs": 120,
-    },
-}
-
 _MATH_FILTER = re.compile(
     r"\b(equation|solve for|calculate|arithmetic|countdown|integral|derivative|polynomial|"
     r"theorem|proof|matrix|algebra|calculus|geometry|probability|factorial)\b",
@@ -133,7 +70,7 @@ def prefetch_corpus_files() -> None:
 
 
 def build_corpus(tokenizer, max_tokens: int = 512, docs_per_domain: int = 120) -> list[dict]:
-    """Build a deterministic, stratified 4-domain corpus as token-ID sequences.
+    """Build the deterministic, stratified nine-domain corpus as token-ID sequences.
 
     Downloads raw parquet / json.gz shards directly via ``huggingface_hub`` + ``pyarrow``
     (avoiding ``datasets`` / ``scipy`` ABI conflicts).
@@ -386,4 +323,3 @@ def build_corpus(tokenizer, max_tokens: int = 512, docs_per_domain: int = 120) -
                 break
 
     return items
-

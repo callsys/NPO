@@ -4,7 +4,7 @@
 
 | File | Content |
 |---|---|
-| `job.yaml` | The job file of the run. All hyperparameters are in its `environment.env` block. Cluster, storage, registry and identity are placeholders (`YOUR_...`). |
+| `job.yaml` | The job file of the run. The settings that differ between runs are in its `environment.env` block; the settings shared by all runs are in `verl-npo/integrations/azure/recipes/train.sh`. Cluster, storage, registry and identity are placeholders (`YOUR_...`). |
 | `launch.sh` | Builds the job directory from `verl-npo/`. Submits nothing. |
 | `run.json` | Experiment name, container image, names of the training runs and of the log sets. |
 | `logs/` | stdout/stderr of every node, for every attempt the platform kept (`std_log_process_<node>.txt`, `retry_001/...`). |
@@ -28,7 +28,8 @@ of the method and stress-test options. After the runs, the library was reduced t
 experiments used. The logs therefore mention things that no longer exist:
 
 - options that selected the path now hard-wired: `npo_anchor=trainer`, `npo_scope=token_rb`,
-  `npo_anchor_mix=0.0`, `npo_kl_chunk_size=256`, `async_partial_pause_seconds=-1`;
+  `npo_anchor_mix=0.0`, `async_partial_pause_seconds=-1`;
+- a value that is now left at its default: `npo_kl_chunk_size=256`;
 - options that were switched off in every run: `sampler_sync_every=1`, `sampler_weight_noise_scale=0.0`,
   `sampler_weight_fp8=false`, and the alternative anchor updates;
 - a default that every run overrode: `loss_agg_mode=prompt-mean` appears first in the override lists of the
@@ -56,8 +57,10 @@ options above it is the configuration recorded in the run's logs.
 `python3 tools/show_config.py experiments/<group>/<method>` runs step 4 in dry-run mode and prints the full
 list of overrides without starting anything.
 
-To run outside Azure ML, steps 1–3 have to be replaced by your own cluster setup; step 4 only needs the
-environment variables of the job file, `MODEL_PATH`, `DATA_DIR`, and a Ray cluster.
+To run outside Azure ML, steps 1–3 have to be replaced by your own cluster setup; step 4 needs the
+environment variables of the job file (plus `unified_env` of `run.json`, where present), `MODEL_PATH`,
+`DATA_DIR` with `train.parquet` and `eval.parquet`, for `TASK=dapo-aime-async` also `MATH_REWARD_FILE`
+(the path of `experiments/aime_35b/math_reward.py`), and a Ray cluster.
 
 ## Settings shared by the 35B groups
 

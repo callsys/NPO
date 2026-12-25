@@ -250,7 +250,7 @@ class PPOTrainerSeparateAsync(PPOTrainer):
     def on_train_end(self):
         self.standalone_checkpoint_manager.wait_for_weight_update()
 
-    def _has_sampler_mismatch(self) -> bool:
+    def _rollout_weights_quantized(self) -> bool:
         """Whether the rollout servers hold a quantised copy of the weights."""
         rollout_cfg = self.config.actor_rollout_ref.rollout
         return str(rollout_cfg.get("sampler_weight_quant", "none") or "none").strip().lower() != "none"
@@ -265,10 +265,10 @@ class PPOTrainerSeparateAsync(PPOTrainer):
         return is_last or (self.global_steps % test_freq == 0)
 
     def on_validate_begin(self):
-        has_mismatch = self._has_sampler_mismatch()
+        quantized = self._rollout_weights_quantized()
         if self.current_mode == HybridEngineMode.TRAINER:
             logger.info("Switching hybrid engine to rollout mode for validation")
-            self.switch_to_rollout(clean=has_mismatch)
+            self.switch_to_rollout(clean=quantized)
         self.standalone_checkpoint_manager.wait_for_weight_update()
         # Pause concurrent training rollouts on standalone replicas for the entire validation
         # window so clean=True validation weights never contaminate background training trajectories
@@ -276,16 +276,16 @@ class PPOTrainerSeparateAsync(PPOTrainer):
         self.standalone_checkpoint_manager.set_train_paused_replicas(True)
         # With quantised rollout weights, install the trainer weights on the standalone rollout
         # replicas for validation, and the quantised copy again afterwards.
-        if has_mismatch:
+        if quantized:
             self.standalone_checkpoint_manager.update_weights(self.global_steps, clean=True)
             self.standalone_checkpoint_manager.wait_for_weight_update()
 
     def on_validate_end(self):
-        has_mismatch = self._has_sampler_mismatch()
+        quantized = self._rollout_weights_quantized()
         is_last = self.global_steps >= self.total_training_steps
         try:
             # No need to restore the quantised weights on the final step, right before training exits.
-            if has_mismatch and not is_last:
+            if quantized and not is_last:
                 self.standalone_checkpoint_manager.update_weights(self.global_steps, clean=False)
                 self.standalone_checkpoint_manager.wait_for_weight_update()
         finally:
@@ -437,7 +437,7 @@ class PPOTrainerSeparateAsync(PPOTrainer):
         # pauses training rollouts and overwrites replicas with clean=True weights (and
         # on_validate_end() restores clean=False weights unless is_last_step). Skip the
         # redundant pre-validation sync here to avoid 3x weight broadcasts (~35s wasted on 35B).
-        skip_sync_for_val = self._has_sampler_mismatch() and self._will_validate_this_step()
+        skip_sync_for_val = self._rollout_weights_quantized() and self._will_validate_this_step()
         is_last_no_val = (self.global_steps >= self.total_training_steps) and not self._will_validate_this_step()
         if not skip_sync_for_val and not is_last_no_val:
             with marked_timer("update_weights", self.timing_raw, color="red"):

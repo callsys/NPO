@@ -186,9 +186,26 @@ def test_recipe_rejects_unknown_methods_tasks_and_inconsistent_schedules(tmp_pat
         env = {"PATH": os.environ["PATH"], **SETTINGS, **changes, "PYTHON": "true"}
         result = subprocess.run(["bash", str(RECIPE), algo, "--dry-run"], env=env, capture_output=True, text=True)
         assert result.returncode == 2, (algo, changes, result.stderr)
-    env = {"PATH": os.environ["PATH"], **SETTINGS, "PYTHON": "true"}
-    del env["ACTOR_LR"]  # no silent default for a setting of the experiment
-    assert subprocess.run(["bash", str(RECIPE), "npo", "--dry-run"], env=env, capture_output=True).returncode != 0
+    # No silent default for a setting of the experiment: a missing one stops the launch, for the
+    # shared settings and for the settings of a method alike.
+    for algo, missing in (
+        ("npo", "ACTOR_LR"),
+        ("npo", "NPO_BETA"),
+        ("npo", "NPO_ALPHA"),
+        ("npo", "EMA_UPDATE_EVERY_UPDATES"),
+        ("tis-sc", "TIS_THRESHOLD"),
+        ("grpo", "SAMPLER_WEIGHT_QUANT"),
+    ):
+        env = {"PATH": os.environ["PATH"], **SETTINGS, "PYTHON": "true"}
+        del env[missing]
+        result = subprocess.run(["bash", str(RECIPE), algo, "--dry-run"], env=env, capture_output=True, text=True)
+        assert result.returncode != 0 and missing in result.stderr, (algo, missing)
+
+
+def test_data_files_are_fixed_by_the_data_directory(tmp_path):
+    lines = effective(overrides(tmp_path, "npo", TRAIN_FILE="/other/train.parquet", VAL_FILE="/other/eval.parquet"))
+    assert lines["data.train_files"] == "/path/to/data/train.parquet"
+    assert lines["data.val_files"] == "/path/to/data/eval.parquet"
 
 
 def load_cluster():
@@ -290,9 +307,10 @@ def test_identity_covers_every_setting_the_recipe_reads():
     cluster = load_cluster()
     # Run length and frequencies, and paths and names that differ between a run and its resume.
     not_identity = {
-        "TOTAL_POLICY_UPDATES", "EVAL_EVERY_UPDATES", "SAVE_EVERY_UPDATES", "MODEL_PATH", "DATA_DIR", "TRAIN_FILE",
-        "VAL_FILE", "MATH_REWARD_FILE", "EXPERIMENT_NAME", "RESUME_RUN", "PYTHON", "RAY_ADDRESS", "AZURE_PROFILE",
+        "TOTAL_POLICY_UPDATES", "EVAL_EVERY_UPDATES", "SAVE_EVERY_UPDATES", "MODEL_PATH", "DATA_DIR",
+        "MATH_REWARD_FILE", "EXPERIMENT_NAME", "RESUME_RUN", "PYTHON", "RAY_ADDRESS", "AZURE_PROFILE",
     }
+    assert "TRAIN_FILE" not in RECIPE.read_text() and "VAL_FILE" not in RECIPE.read_text()
     read = set(re.findall(r"${([A-Z][A-Z0-9_]*):[-?]", RECIPE.read_text()))
     assert read - not_identity <= set(cluster.IDENTITY_ENV), sorted(read - not_identity - set(cluster.IDENTITY_ENV))
     assert "ALGO" in cluster.IDENTITY_ENV

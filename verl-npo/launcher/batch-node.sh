@@ -92,7 +92,8 @@ case "$TASK" in
     ;;
   *) echo "TASK must be countdown-async, dapo-aime-async or agentic-async" >&2; exit 2 ;;
 esac
-test -s "$DATA_DIR/train.parquet" && test -s "$DATA_DIR/eval.parquet"
+test -s "$DATA_DIR/train.parquet"
+test -s "$DATA_DIR/eval.parquet"
 
 # The general-text corpus of the perplexity evaluation.
 python - <<'PY'
