@@ -255,14 +255,6 @@ class PPOTrainerSeparateAsync(PPOTrainer):
         rollout_cfg = self.config.get("actor_rollout_ref", {}).get("rollout", {})
         return str(rollout_cfg.get("sampler_weight_quant", "none") or "none").strip().lower() != "none"
 
-    def _will_validate_this_step(self) -> bool:
-        """Whether fit() validates after the current step (same condition as there)."""
-        test_freq = int(self.config.trainer.get("test_freq", -1) or -1)
-        if test_freq <= 0:
-            return False
-        is_last = self.global_steps >= self.total_training_steps
-        return is_last or (self.global_steps % test_freq == 0)
-
     def on_validate_begin(self):
         quantized = self._rollout_weights_quantized()
         if self.current_mode == HybridEngineMode.TRAINER:
@@ -432,12 +424,9 @@ class PPOTrainerSeparateAsync(PPOTrainer):
                 self.clear_sticky_cache()
             prepare_seconds = time.perf_counter() - prepare_start
 
-        # With quantised rollout weights, a validation that follows this step installs the trainer
-        # weights itself (on_validate_begin) and the quantised ones afterwards (on_validate_end), and
-        # after the last step nothing samples any more: the sync here would be redundant.
-        if self._rollout_weights_quantized() and (
-            self._will_validate_this_step() or self.global_steps >= self.total_training_steps
-        ):
+        # With quantised rollout weights nothing samples after the last step, and the final validation
+        # installs the trainer weights itself (on_validate_begin): no sync then.
+        if self._rollout_weights_quantized() and self.global_steps >= self.total_training_steps:
             self._pending_sync_metrics = {}
         else:
             with marked_timer("update_weights", self.timing_raw, color="red"):
