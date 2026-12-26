@@ -247,6 +247,24 @@ trainer:
   # Validation frequency (in training iterations)
   test_freq: -1
 
+  # General-text perplexity of the trainer's weights, reported with every validation
+  # (val-aux/general_nll, val-aux/general_ppl, val-aux/general_nll_delta). V1 trainer with an FSDP
+  # engine. See docs/algo/npo.md.
+  general_nll:
+
+    # Whether to evaluate it
+    enable: false
+
+    # Python file defining build_corpus(tokenizer, docs_per_domain, max_tokens); verl ships no corpus.
+    # examples/npo_trainer/general_corpus.py downloads one from the Hugging Face Hub.
+    corpus_file: null
+
+    # Documents per domain
+    docs_per_domain: 80
+
+    # Tokens per document
+    max_tokens: 512
+
   # Number of iterations to warm up the critic before updating policy
   critic_warmup: 0
 

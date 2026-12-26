@@ -110,6 +110,8 @@ actor_rollout_ref:
       kl_cov_ratio: 0.0002
       ppo_kl_coef: 0.1
       dro_beta: null
+      npo_beta: 0.99
+      npo_alpha: 0.9
       triage:
         _target_: verl.workers.config.TriageConfig
         gate_segment_size: 64
@@ -1059,6 +1061,11 @@ trainer:
   val_before_train: true
   val_only: false
   test_freq: -1
+  general_nll:
+    enable: false
+    corpus_file: null
+    docs_per_domain: 80
+    max_tokens: 512
   critic_warmup: 0
   default_hdfs_dir: null
   del_local_ckpt_after_load: false

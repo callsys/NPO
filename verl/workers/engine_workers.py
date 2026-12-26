@@ -33,8 +33,9 @@ from verl.checkpoint_engine import CheckpointEngineRegistry
 from verl.single_controller.base import Worker
 from verl.single_controller.base.decorator import Dispatch, make_nd_compute_dataproto_dispatch_fn, register
 from verl.trainer.distillation import distillation_ppo_loss, is_distillation_enabled
+from verl.trainer.ppo import npo
 from verl.trainer.ppo.score_centering import score_centering_ppo_loss
-from verl.utils.distributed.device import get_device_name, get_torch_device, set_expandable_segments
+from verl.utils.distributed.device import get_device_id, get_device_name, get_torch_device, set_expandable_segments
 from verl.utils.distributed.distributed import initialize_global_process_group_ray, set_numa_affinity
 from verl.utils.logger.metric import Metric
 from verl.utils.logger.tracking import RLInsightLogger
@@ -474,6 +475,8 @@ class TrainingWorker(Worker, DistProfilerExtension):
 
         # for sft training, we need to compute loss in eval
         loss_function = self.loss_fn if compute_loss else None
+        if tu.get(data, key="npo_capture", default=False):
+            loss_function = self.loss_fn  # the NPO anchor forward runs the logits processor
 
         with (
             self.engine.eval_mode(disable_auto_offload=disable_auto_offload),
@@ -527,10 +530,12 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
         self.actor: TrainingWorker | None = None
         self.ref: TrainingWorker | None = None
         self.rollout: BaseRollout = None
-        assert self.role in ["actor", "rollout", "ref", "actor_rollout", "actor_rollout_ref"]
-        self._is_actor = self.role in ["actor", "actor_rollout", "actor_rollout_ref"]
+        assert self.role in ["actor", "rollout", "ref", "actor_rollout", "actor_rollout_ref", "actor_ref"]
+        self._is_actor = self.role in ["actor", "actor_rollout", "actor_rollout_ref", "actor_ref"]
         self._is_rollout = self.role in ["rollout", "actor_rollout", "actor_rollout_ref"]
-        self._is_ref = self.role in ["ref", "actor_rollout_ref"]
+        self._is_ref = self.role in ["ref", "actor_rollout_ref", "actor_ref"]
+        # NPO: the reference model is the anchor, updated from the actor after every optimizer step
+        self._npo = (config.actor.get("policy_loss") or {}).get("loss_mode") == "npo" if self._is_actor else False
 
         if self._is_actor:
             omega_profiler_config = config.actor.get("profiler", {})
@@ -612,6 +617,11 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
                 )
                 self.config.ref.use_dynamic_bsz = self.config.ref.pop("log_prob_use_dynamic_bsz", True)
                 self.config.ref.ppo_max_token_len_per_gpu = self.config.ref.pop("log_prob_max_token_len_per_gpu", None)
+                if self._npo:
+                    # The anchor is written after every optimizer step: FP32 weights (a step of the
+                    # slow average is below BF16 resolution), kept on the device.
+                    self.config.ref.fsdp_config.model_dtype = "fp32"
+                    self.config.ref.fsdp_config.forward_only = False
             ref_config: ActorConfig = omega_conf_to_dataclass(self.config.ref)
 
             # The ref model does not need to enable MTP; force it to false.
@@ -652,6 +662,9 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
 
             self.ref = self.ref_worker_cls(config=ref_training_config)
             self.ref.reset()
+            if self._npo:
+                self.ref.set_loss_fn(npo.npo_ppo_loss)
+                self._npo_slow = {}
             self.set_dispatch_collect(mesh_name="ref", **self.ref.get_dispatch_collect())
 
         # 2. build actor model
@@ -709,12 +722,32 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
                 self.loss_fn = partial(
                     distillation_ppo_loss, config=actor_config, distillation_config=distillation_config
                 )
+            elif self._npo:
+                self.loss_fn = npo.npo_ppo_loss
             elif (actor_config.policy_loss.get("rollout_correction", None) or {}).get("score_centering", False):
                 self.loss_fn = partial(score_centering_ppo_loss, config=actor_config)
             else:
                 self.loss_fn = partial(ppo_loss, config=actor_config)
             self.actor = self.actor_worker_cls(config=actor_training_config)
             self.actor.reset()
+            if self._npo:
+                npo.validate_no_dropout(self.actor.engine.module)
+                # move the anchor after every optimizer step
+                engine, policy_loss = self.actor.engine, self.config.actor.policy_loss
+                optimizer_step = engine.optimizer_step
+
+                def step_and_update_anchor():
+                    grad_norm = optimizer_step()
+                    npo.update_anchor(
+                        engine.module,
+                        self.ref.engine.module,
+                        self._npo_slow,
+                        policy_loss.npo_beta,
+                        policy_loss.npo_alpha,
+                    )
+                    return grad_norm
+
+                engine.optimizer_step = step_and_update_anchor
             prepare_batch_fn = get_ppo_batch_prepare_fn(actor_config)
             if prepare_batch_fn is None:
                 self.actor.set_loss_fn(self.loss_fn)
@@ -815,6 +848,21 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
     def update_actor(self, data: TensorDict) -> TensorDict:
         output = self.actor.train_mini_batch(data=data)
         return output.cpu() if output is not None else None
+
+    @register(dispatch_mode=Dispatch.ONE_TO_ALL)
+    def eval_general_nll(self, corpus_file: str, docs_per_domain: int, max_tokens: int) -> dict[str, float]:
+        """General-text perplexity of the actor's current weights (``trainer.general_nll``)."""
+        from verl.utils.general_nll import GeneralNLLEvaluator
+        from verl.workers.engine.fsdp.utils.ulysses import set_ulysses_sequence_parallel_group
+
+        if getattr(self, "_general_nll", None) is None:
+            processor = self.actor.engine.model_config.get_processor()
+            self._general_nll = GeneralNLLEvaluator(
+                getattr(processor, "tokenizer", processor), corpus_file, docs_per_domain, max_tokens
+            )
+        with self.actor.engine.eval_mode():
+            set_ulysses_sequence_parallel_group(None)  # plain forwards of whole documents
+            return self._general_nll.evaluate(self.actor.engine.module, device=get_device_id())
 
     @register(dispatch_mode=Dispatch.ONE_TO_ALL)
     def load_checkpoint(self, local_path, hdfs_path=None, del_local_after_load=False):

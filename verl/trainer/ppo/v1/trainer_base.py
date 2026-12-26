@@ -243,7 +243,9 @@ class PPOTrainer(ABC):
         self.ref_in_actor = lora_rank > 0 or self.config.actor_rollout_ref.model.get("lora_adapter_path") is not None
 
         # 1. define actor and rollout class
-        if Role.Actor in self.role_worker_mapping:
+        if Role.ActorRef in self.role_worker_mapping:
+            actor_role = Role.ActorRef
+        elif Role.Actor in self.role_worker_mapping:
             actor_role = Role.Actor
         elif Role.ActorRolloutRef in self.role_worker_mapping:
             actor_role = Role.ActorRolloutRef
@@ -975,8 +977,10 @@ class PPOTrainer(ABC):
             lora_rank = config.actor_rollout_ref.model.get("lora_rank", 0)
         ref_in_actor = lora_rank > 0 or config.actor_rollout_ref.model.get("lora_adapter_path") is not None
 
+        npo = (config.actor_rollout_ref.actor.get("policy_loss") or {}).get("loss_mode") == "npo"
         if not getattr(self, "_enable_hybrid_replicas", True):
-            role = Role.Actor
+            # NPO moves its anchor from the policy after every optimizer step: both live in one worker
+            role = Role.ActorRef if npo else Role.Actor
         else:
             role = Role.ActorRolloutRef if need_reference_policy(config) and not ref_in_actor else Role.ActorRollout
         self.role_worker_mapping[role] = ray.remote(ActorRolloutRefWorker)
@@ -1318,13 +1322,24 @@ class PPOTrainer(ABC):
                 dump_path=val_data_dir,
             )
 
-        return self._val_metrics_update(
+        val_metrics = self._val_metrics_update(
             data_sources,
             sample_uids,
             reward_extra_infos_dict,
             sample_turns,
             expected_acc_counts=expected_acc_counts,
         )
+        general_nll = self.config.trainer.get("general_nll") or {}
+        if general_nll.get("enable", False):
+            # general-text perplexity of the trainer's weights, see verl/utils/general_nll.py
+            val_metrics.update(
+                self.actor_rollout_wg.eval_general_nll(
+                    corpus_file=general_nll.corpus_file,
+                    docs_per_domain=general_nll.docs_per_domain,
+                    max_tokens=general_nll.max_tokens,
+                )[0]
+            )
+        return val_metrics
 
     def _maybe_log_val_generations(self, inputs, outputs, scores):
         """Log a table of validation samples to the configured logger (wandb or swanlab)"""
@@ -1916,6 +1931,10 @@ class PPOTrainer(ABC):
         }
         if self.ref_in_actor:
             metadata["no_lora_adapter"] = True
+        npo = self.config.actor_rollout_ref.actor.policy_loss.get("loss_mode") == "npo"
+        if npo:
+            # the reference is NPO's anchor: its forward also records the other anchor terms of the loss
+            metadata.update(npo=True, npo_capture=True)
         ref_wg = self.actor_rollout_wg if self.ref_in_actor else self.ref_policy_wg
         ref_mesh = "actor" if self.ref_in_actor else "ref"
         with closing(
@@ -2091,6 +2110,7 @@ class PPOTrainer(ABC):
             "distillation_use_topk": distillation_use_topk,
             "distillation_only": distillation_only,
             "score_centering": score_centering,
+            "npo": self.config.actor_rollout_ref.actor.policy_loss.get("loss_mode") == "npo",
             "temperature": self.config.actor_rollout_ref.rollout.temperature,
         }
         output = self._run_role_updates(
