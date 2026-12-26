@@ -223,16 +223,6 @@ class RolloutCorrectionConfig(BaseConfig):
             raise ValueError("score_centering requires rollout_is_batch_normalize=False.")
 
     @classmethod
-    def bypass_bpo(cls) -> "RolloutCorrectionConfig":
-        """Use actual sampler probabilities for practical BPO, without extra IS or SC."""
-        return cls(bypass_mode=True, loss_type="bpo", rollout_is=None, rollout_rs=None)
-
-    @classmethod
-    def bypass_npo(cls) -> "RolloutCorrectionConfig":
-        """NPO on the sampler's top-k + tail partition, without IS/RS."""
-        return cls(bypass_mode=True, loss_type="npo", rollout_is=None, rollout_rs=None)
-
-    @classmethod
     def decoupled_token_is(cls, threshold: float = 2.0) -> "RolloutCorrectionConfig":
         """Decoupled Mode with Token-level Importance Sampling.
 

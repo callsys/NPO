@@ -2,7 +2,7 @@
 
 ## Score Centering reference code (Countdown generator, prompt and reward rule)
 
-`integrations/azure/recipes/countdown/countdown.py` is ported from
+`examples/npo_trainer/countdown.py` is ported from
 `envs/countdown.py` of https://github.com/martin-marek/score-centering, which is distributed under the MIT
 License:
 

@@ -1,0 +1,3 @@
+[submodule "verl-npo/recipe"]
+	path = verl-npo/recipe
+	url = https://github.com/verl-project/verl-recipe.git

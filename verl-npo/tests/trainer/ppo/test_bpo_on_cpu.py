@@ -20,9 +20,13 @@ import torch
 from omegaconf import OmegaConf
 
 from verl.trainer.config.algorithm import RolloutCorrectionConfig
-from verl.trainer.ppo.core_algos import compute_policy_loss_bpo, compute_policy_loss_bypass_mode, get_policy_loss_fn
+from verl.trainer.ppo.core_algos import compute_policy_loss_bpo, get_policy_loss_fn
 from verl.utils.config import _validate_bpo_npo_config
 from verl.workers.config import ActorConfig, PolicyLossConfig
+
+
+def bpo_correction():
+    return RolloutCorrectionConfig(bypass_mode=True, loss_type="bpo", rollout_is=None, rollout_rs=None)
 
 
 def actor_config(epsilon=0.1, cap=3.0, **kwargs):
@@ -34,7 +38,7 @@ def actor_config(epsilon=0.1, cap=3.0, **kwargs):
             loss_mode="bpo",
             bpo_epsilon=epsilon,
             bpo_weight_cap=cap,
-            rollout_correction=RolloutCorrectionConfig.bypass_bpo(),
+            rollout_correction=bpo_correction(),
         ),
         **kwargs,
     )
@@ -130,18 +134,12 @@ def test_microbatch_and_data_parallel_gradient_normalization():
     torch.testing.assert_close(torch.autograd.grad(distributed_loss, lp)[0], expected_grad)
 
 
-def test_bypass_dispatch_preserves_bpo_and_rejects_extra_corrections():
+def test_bpo_is_the_registered_loss_and_rejects_importance_weights():
     lp = torch.tensor([[-0.3, -0.7]], requires_grad=True)
     args = (lp.detach() - 0.2, lp, torch.ones_like(lp), torch.ones_like(lp))
-    config = actor_config()
     assert get_policy_loss_fn("bpo") is compute_policy_loss_bpo
-    direct, _ = compute_policy_loss_bpo(*args, config=config)
-    bypass, _ = compute_policy_loss_bypass_mode(*args, config=config)
-    torch.testing.assert_close(direct, bypass)
     with pytest.raises(ValueError, match="IS weights"):
-        compute_policy_loss_bypass_mode(*args, config=config, rollout_is_weights=torch.ones_like(lp))
-    with pytest.raises(ValueError, match="score-centering"):
-        compute_policy_loss_bypass_mode(*args, config=config, sc_correction=torch.zeros_like(lp))
+        compute_policy_loss_bpo(*args, config=actor_config(), rollout_is_weights=torch.ones_like(lp))
 
 
 @pytest.mark.parametrize("field", ["bpo_epsilon", "bpo_weight_cap"])
@@ -163,11 +161,11 @@ def test_invalid_bpo_numerical_parameters(field, value):
 )
 def test_bpo_rejects_incompatible_correction_configs(change):
     with pytest.raises(ValueError, match="BPO"):
-        RolloutCorrectionConfig(**{**dict(RolloutCorrectionConfig.bypass_bpo()), **change})
+        RolloutCorrectionConfig(**{**dict(bpo_correction()), **change})
 
 
 def training_config():
-    correction = dict(RolloutCorrectionConfig.bypass_bpo())
+    correction = dict(bpo_correction())
     return OmegaConf.create(
         {
             "algorithm": {"rollout_correction": correction},
@@ -204,19 +202,6 @@ def test_config_validation_catches_wrong_sampler_or_loss_path(path, value):
     OmegaConf.update(config, path, value)
     with pytest.raises(ValueError, match="BPO"):
         _validate_bpo_npo_config(config)
-
-
-def test_legacy_bypass_replaces_old_trainer_probs_and_keeps_bpo_dispatch():
-    from verl import DataProto
-    from verl.trainer.ppo.rollout_corr_helper import apply_bypass_mode
-
-    mu = torch.tensor([[-2.0, -0.5]])
-    batch = DataProto.from_dict({"rollout_log_probs": mu, "old_log_probs": torch.full_like(mu, -5.0)})
-    policy = OmegaConf.create({"loss_mode": "bpo"})
-    correction = OmegaConf.create(dict(RolloutCorrectionConfig.bypass_bpo()))
-    apply_bypass_mode(batch, correction, policy)
-    torch.testing.assert_close(batch.batch["old_log_probs"], mu)
-    assert policy.loss_mode == "bypass_mode" and policy.rollout_correction.loss_type == "bpo"
 
 
 def test_v1_bypass_and_worker_loss_use_sampler_probs_with_unpadding():

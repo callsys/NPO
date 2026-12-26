@@ -88,10 +88,8 @@ class PolicyLossConfig(BaseConfig):
         dro_beta (Optional[float]): Quadratic log-ratio penalty for DRO. Required when loss_mode is 'dro'.
         bpo_epsilon (float): Positive additive smoothing for BPO's complementary-probability ratio.
         bpo_weight_cap (float): Positive upper cap on BPO's detached token weight.
-        npo_kl_chunk_size (int): Token chunk size for the checkpointed top-k + tail KL workspace.
-        npo_beta (float): Decay of the slow average m <- beta * m + (1 - beta) * theta; 0 keeps the anchor fixed.
-        npo_alpha (float): Look-ahead weight of the anchor phi <- alpha * theta + (1 - alpha) * m.
-        npo_ema_update_every (int): Number of update_actor calls between anchor updates.
+        npo_beta (float): Decay of the NPO slow average m <- beta * m + (1 - beta) * theta.
+        npo_alpha (float): Look-ahead weight of the NPO anchor phi <- alpha * theta + (1 - alpha) * m.
         rollout_correction (RolloutCorrectionConfig): Configuration for rollout correction.
     """
 
@@ -104,10 +102,8 @@ class PolicyLossConfig(BaseConfig):
     dro_beta: Optional[float] = None
     bpo_epsilon: float = 0.1
     bpo_weight_cap: float = 3.0
-    npo_kl_chunk_size: int = 256
-    npo_beta: float = 0.0
-    npo_ema_update_every: int = 1
-    npo_alpha: float = 0.0
+    npo_beta: float = 0.99
+    npo_alpha: float = 0.9
     rollout_correction: RolloutCorrectionConfig = field(default_factory=RolloutCorrectionConfig)
 
     def __post_init__(self):
@@ -116,14 +112,10 @@ class PolicyLossConfig(BaseConfig):
             value = getattr(self, name)
             if not math.isfinite(value) or value <= 0:
                 raise ValueError(f"policy_loss.{name} must be finite and positive.")
-        if not isinstance(self.npo_kl_chunk_size, int) or self.npo_kl_chunk_size <= 0:
-            raise ValueError("policy_loss.npo_kl_chunk_size must be a positive integer.")
-        if not math.isfinite(self.npo_beta) or not 0 <= self.npo_beta < 1:
-            raise ValueError("policy_loss.npo_beta must be finite and in [0, 1).")
-        if not isinstance(self.npo_ema_update_every, int) or self.npo_ema_update_every < 1:
-            raise ValueError("policy_loss.npo_ema_update_every must be a positive integer.")
-        if not math.isfinite(self.npo_alpha) or not 0 <= self.npo_alpha < 1:
-            raise ValueError("policy_loss.npo_alpha must be finite and in [0, 1).")
+        for name in ("npo_beta", "npo_alpha"):
+            value = getattr(self, name)
+            if not math.isfinite(value) or not 0 <= value < 1:
+                raise ValueError(f"policy_loss.{name} must be finite and in [0, 1).")
 
 
 @dataclass

@@ -1,7 +1,4 @@
-"""CPU unit tests for the asynchronous setting:
-1. OnlineNLLEvaluator produces exact zero deltas on baseline, tracks sharpening (tau* > 1)
-   and genuine degradation accurately on a tiny causal LM.
-"""
+"""The general-text NLL evaluation and the FP4 quantisation of the rollout weights."""
 
 from __future__ import annotations
 
@@ -12,7 +9,7 @@ import pytest
 import torch
 import torch.nn as nn
 
-from integrations.azure.recipes.general_nll.online_nll import OnlineNLLEvaluator
+from verl.utils.general_nll import GeneralNLLEvaluator
 from verl.workers.config.actor import PolicyLossConfig
 
 
@@ -26,45 +23,41 @@ class _TinyLM(nn.Module):
         return SimpleNamespace(logits=self.head(self.emb(input_ids)))
 
 
-def test_online_nll_evaluator_baseline_and_sharpening():
+def test_general_nll_is_the_mean_over_domains_of_document_means():
     torch.manual_seed(0)
     model = _TinyLM(vocab=24, hidden=12)
-    # Build sequences with strong next-token correlation and align head so initial tau* ~ 1.0
     items = [
         {"domain": "wikitext", "sample_id": f"w{i}", "input_ids": [(i + t) % 24 for t in range(20)], "loss_start": 1}
         for i in range(4)
     ] + [
-        {"domain": "code", "sample_id": f"c{i}", "input_ids": [(i + t) % 24 for t in range(20)], "loss_start": 3}
-        for i in range(4)
+        {"domain": "code", "sample_id": f"c{i}", "input_ids": [(3 * i + t) % 24 for t in range(9 + i)], "loss_start": 3}
+        for i in range(3)
     ]
-    opt = torch.optim.Adam(model.parameters(), lr=0.1)
-    for _ in range(15):
-        opt.zero_grad()
-        loss = 0.0
+
+    def oracle():
+        by_domain = {}
         for it in items:
-            ids = torch.tensor(it["input_ids"], dtype=torch.long).unsqueeze(0)
-            logits = model(ids).logits[0, :-1]
-            loss = loss + nn.functional.cross_entropy(logits, ids[0, 1:])
-        loss.backward()
-        opt.step()
+            ids = torch.tensor(it["input_ids"])
+            logits = model(ids[None]).logits[0]
+            start = it["loss_start"] - 1  # the first scored target is the token at position loss_start
+            nll = nn.functional.cross_entropy(logits[start:-1], ids[start + 1 :])
+            by_domain.setdefault(it["domain"], []).append(nll.item())
+        return sum(sum(v) / len(v) for v in by_domain.values()) / len(by_domain)
 
-    ev = OnlineNLLEvaluator(tokenizer=None, items=items)
-    m0 = ev.evaluate(model, device="cpu")
-    assert math.isclose(m0["val/ood_delta_nll"], 0.0, abs_tol=1e-6)
-    assert math.isclose(m0["val/ood_delta_cal_nll"], 0.0, abs_tol=1e-6)
-    assert m0["val/ood_nll_raw"] > 0.0
-    assert m0["val/ood_entropy"] > 0.0
-    assert 0.3 <= m0["val/ood_best_tau"] <= 2.5
+    evaluator = GeneralNLLEvaluator(tokenizer=None, items=items)
+    first = evaluator.evaluate(model, device="cpu")
+    assert math.isclose(first["val/ood_nll_raw"], oracle(), abs_tol=1e-5)
+    assert first["val/ood_delta_nll"] == 0.0 and first["val/ood_num_domains"] == 2.0
+    assert first["val/ood_num_tokens"] == 4 * 19 + sum(9 + i - 3 for i in range(3))
+    assert math.isclose(first["val/ood_ppl_raw"], math.exp(first["val/ood_nll_raw"]), rel_tol=1e-3)
+    assert model.training  # the mode of the module is restored
 
-    # Pure logit sharpening (multiply head weights & bias by 2.5):
-    # tau* scales by ~2.5x while calibrated delta NLL stays ~0!
     with torch.no_grad():
-        model.head.weight.mul_(2.5)
-        model.head.bias.mul_(2.5)
-
-    m1 = ev.evaluate(model, device="cpu")
-    assert math.isclose(m1["val/ood_best_tau"], m0["val/ood_best_tau"] * 2.5, rel_tol=0.05)
-    assert abs(m1["val/ood_delta_cal_nll"]) < 1e-3
+        model.head.weight.add_(0.3 * torch.randn_like(model.head.weight))
+    second = evaluator.evaluate(model, device="cpu")
+    assert math.isclose(second["val/ood_nll_raw"], oracle(), abs_tol=1e-5)
+    # The difference is to the first evaluation of the run.
+    assert math.isclose(second["val/ood_delta_nll"], second["val/ood_nll_raw"] - first["val/ood_nll_raw"], abs_tol=2e-6)
 
 
 def test_actor_and_anchor_share_one_worker_role():

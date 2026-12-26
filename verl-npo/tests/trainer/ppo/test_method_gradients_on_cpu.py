@@ -115,7 +115,7 @@ def npo_gradient(z, anchor_z, mu, actions, mask, advantage, k):
         advantage[:, None].expand(shape),
         mask,
         "token-mean",
-        actor_config("npo", RolloutCorrectionConfig.bypass_npo()),
+        actor_config("npo", RolloutCorrectionConfig(bypass_mode=True, loss_type="npo", rollout_is=None, rollout_rs=None)),
         npo_kl=out["npo_kl"].reshape(shape),
         npo_sampler_log_normalizer=out["npo_sampler_log_normalizer"].reshape(shape),
         npo_ref_log_probs=anchor["npo_log_probs"].reshape(shape),

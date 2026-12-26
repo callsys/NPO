@@ -4,8 +4,6 @@
  "experiment": "qwen36-35b-std-fp4-3200u-gspo-r3",
  "image": "YOUR_NAMESPACE/nvpt_2602_v9:safe",
  "image_digest": "sha256:f9ec2e803a69de70680cea775282e0e94019caf5d669c65d14175ed897fd39f7",
- "packaged_data": false,
- "unified_env": {},
  "platform_attempt_logs": [
   "retry_001/std_log_process_0.txt",
   "std_log_process_0.txt"

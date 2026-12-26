@@ -66,40 +66,39 @@ All rows, including GRPO, SC and the ablations, can be recomputed from the logs 
 
 | Path | Content |
 |---|---|
-| [`verl-npo/`](verl-npo) | The training library, a fork of [verl](https://github.com/verl-project/verl), with NPO and all compared methods (GRPO, GSPO, SC, TIS-SC, BPO). |
-| [`experiments/`](experiments) | One directory per paper run (32 runs in 5 groups): job file, launch script, logs of every attempt the platform kept, metric files of every attempt. |
-| [`tools/`](tools) | Build the job of a run, print its training command, recompute the paper tables from the logs. |
+| [`verl-npo/`](verl-npo) | The training library: [verl](https://github.com/verl-project/verl) plus NPO, BPO and what the experiments need. GRPO, GSPO, SC and TIS-SC are verl's. |
+| [`experiments/`](experiments) | One directory per paper run (32 runs in 5 groups): settings, run script, logs of every attempt the platform kept, metric files of every attempt. |
+| [`tools/`](tools) | Print the training command of a run, recompute the paper tables from the logs. |
 | [`docs/`](docs) | [`NPO.md`](docs/NPO.md): where the method lives in the code and how it is configured. [`EXPERIMENTS.md`](docs/EXPERIMENTS.md): settings of every experiment and the layout of the logs. |
 
 ## 4. Code usage
 
 ### 4.1 Where NPO is
 
+`verl-npo/` is [verl](https://github.com/verl-project/verl) at commit `b17218ba` plus the changes needed
+for the paper: every file of that commit is present, and `git diff` against it only adds. The additions are:
+
 | Part | File |
 |---|---|
 | NPO loss | `verl-npo/verl/trainer/ppo/core_algos.py`, `compute_policy_loss_npo` |
-| Variance regularizer over the behavior distribution (top-128 tokens plus one tail bucket) | `verl-npo/verl/trainer/ppo/npo.py` |
-| Nesterov anchor update | `verl-npo/verl/workers/engine_workers.py`, `ActorRolloutRefWorker.update_actor` |
-| Asynchronous trainer | `verl-npo/verl/trainer/ppo/v1/trainer_separate_async.py` |
-| Compared methods: BPO loss; GRPO, GSPO and score centering are verl's | `verl-npo/verl/trainer/ppo/core_algos.py`, `compute_policy_loss_bpo`, `compute_policy_loss_vanilla`, `compute_policy_loss_gspo`; `verl-npo/verl/trainer/ppo/score_centering.py` |
+| Variance regularizer over the behavior distribution (top-128 tokens plus one tail bucket), and the Nesterov anchor update | `verl-npo/verl/trainer/ppo/npo.py` (`npo_topk_tail_kl`, `update_anchor`) |
+| BPO loss (GRPO, GSPO and score centering are verl's own) | `verl-npo/verl/trainer/ppo/core_algos.py`, `compute_policy_loss_bpo` |
 | FP4 quantisation of the rollout weights | `verl-npo/verl/workers/rollout/sampler_quantization.py` |
-| Training command of every method and task (`npo`, `grpo`, `grpo-no-recompute`, `gspo`, `sc`, `tis-sc`, `bpo-paper`) | `verl-npo/integrations/azure/recipes/train.sh` |
-| Tasks: Countdown generator and scorer; ALFWorld, Sokoban and WebShop agent loop | `verl-npo/integrations/azure/recipes/countdown/`, `verl-npo/integrations/azure/recipes/agentic/` |
-| General-text perplexity evaluation | `verl-npo/integrations/azure/recipes/general_nll/` |
-| Job entry: environment, data, Ray cluster, checkpoints and resume | `verl-npo/launcher/` |
+| General-text perplexity evaluation | `verl-npo/verl/utils/general_nll.py` |
+| Training command of every method and task (`npo`, `grpo`, `grpo-no-recompute`, `gspo`, `sc`, `tis-sc`, `bpo-paper`), data preparation, and the tasks (Countdown; ALFWorld, Sokoban and WebShop) | `verl-npo/examples/npo_trainer/` |
 
 The configuration names follow the paper: the loss is `npo`, `β` is `npo_beta` and `α` is `npo_alpha`.
-[`docs/NPO.md`](docs/NPO.md) has the full mapping.
+[`docs/NPO.md`](docs/NPO.md) has the full mapping and lists the changes to verl's own files.
 
 ### 4.2 Installation
 
 Python 3.12 and CUDA GPUs are required. The environment used for the experiments is created by
-[`verl-npo/launcher/install.sh`](verl-npo/launcher/install.sh) (torch 2.11.0,
+[`verl-npo/examples/npo_trainer/install.sh`](verl-npo/examples/npo_trainer/install.sh) (torch 2.11.0,
 vllm 0.24.0, transformers 5.10.4, ray 2.60.0, flash-attn 2.8.3):
 
 ```bash
 cd verl-npo
-bash launcher/install.sh     # creates .venv with uv and installs verl in editable mode
+bash examples/npo_trainer/install.sh     # creates .venv with uv and installs verl in editable mode
 source .venv/bin/activate
 ```
 
@@ -111,8 +110,7 @@ methods, are:
 ```
 actor_rollout_ref.actor.policy_loss.loss_mode=npo
 actor_rollout_ref.actor.policy_loss.npo_beta=0.99        # β
-actor_rollout_ref.actor.policy_loss.npo_alpha=0.90     # α
-actor_rollout_ref.actor.policy_loss.npo_ema_update_every=1
+actor_rollout_ref.actor.policy_loss.npo_alpha=0.90       # α
 actor_rollout_ref.actor.use_fused_kernels=false
 actor_rollout_ref.rollout.logprobs_mode=processed_logprobs
 actor_rollout_ref.rollout.topk_log_probs=128
@@ -126,39 +124,46 @@ algorithm.rollout_correction.score_centering=false
 
 This list is not a complete configuration. NPO also needs verl's v1 trainer with the FSDP engine, a
 reference worker for the anchor, a rollout engine that records the top-K log-probabilities, group-centred
-advantages and `token-mean` aggregation; `verl-npo/integrations/azure/recipes/train.sh` sets all of this up. To see the complete training command of any
-paper run, including model, data, batch sizes and the asynchronous-rollout settings, without starting
-anything:
+advantages and `token-mean` aggregation; `verl-npo/examples/npo_trainer/train.sh` sets all of this up. To see
+the complete training command of any paper run, including model, data, batch sizes and the
+asynchronous-rollout settings, without starting anything:
 
 ```bash
-pip install pyyaml
 python3 tools/show_config.py experiments/countdown_35b/npo
 ```
 
 ### 4.4 Reproducing a paper run
 
-Every run directory has a `launch.sh` that builds a self-contained job directory. It does not submit
-anything.
+Every run directory has the settings of the run (`settings.env`) and a `run.sh`. A run needs a Ray cluster:
+the 35B runs used 4 nodes × 8 A100-80G (2 trainer nodes, 2 rollout nodes), the 2B runs 1–2 nodes; the
+numbers are in the `hardware layout` block of `settings.env`. No particular cloud or scheduler is assumed.
 
 ```bash
-experiments/countdown_35b/npo/launch.sh /tmp/npo-countdown
-ls /tmp/npo-countdown        # job.yaml  code/{verl-src.tar.gz, batch-node.sh, cluster.py, install.sh, profile.yaml}
+cd verl-npo && source .venv/bin/activate          # on every node, same path
+ray start --head --port=6379 --num-gpus=8          # node 0
+ray start --address=<node 0>:6379 --num-gpus=8     # the other nodes
+
+# once, on a file system all nodes can read (or on every node): model snapshot, task data, corpus
+set -a; source ../experiments/countdown_35b/npo/settings.env; set +a
+export MODEL_PATH=/data/model DATA_DIR=/data/countdown
+bash examples/npo_trainer/prepare.sh
+
+# on node 0
+bash ../experiments/countdown_35b/npo/run.sh       # add --dry-run to print the configuration only
 ```
 
-The experiments were run on Azure ML with [`amlt`](https://pypi.org/project/amlt/) on A100-80G nodes
-(4 nodes × 8 GPUs for the 35B runs, 1–2 nodes for the 2B runs). Cluster, storage account, container registry
-and image are replaced by placeholders (`YOUR_CLUSTER`, `yourstorageaccount`, `YOUR_REGISTRY`, ...) in
-`job.yaml` and `code/profile.yaml`; fill them in and submit with `amlt run job.yaml <name>`.
+`run.sh` writes `metrics.jsonl` (one record per cycle: training statistics, validation score and
+`val/ood_nll_raw`) to `verl-npo/outputs/<experiment name>/`; set `OUTPUT_DIR` to choose another directory.
+The AIME task takes its data from `experiments/aime_35b/data` (`AIME_DATA_DIR` for `prepare.sh`), the agentic
+tasks need `ALFWORLD_DATA` and `WEBSHOP_DATA_DIR` for `prepare.sh` and for the run.
 
-On other infrastructure, the entry point on each node is `bash batch-node.sh`, which installs the
-environment, downloads the model from the Hugging Face Hub, prepares the task data, starts a Ray cluster
-across the nodes and runs `integrations/azure/recipes/train.sh` on the head node. [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md) describes
-this chain step by step so that it can be ported to another scheduler.
+Each method has its own settings file in every group; to run a method, start from that method's directory
+rather than editing `ALGO` in another method's file, because some runs carry method-specific
+`EXTRA_OVERRIDES`. The NPO hyperparameters are `NPO_BETA` (β) and `NPO_ALPHA` (α).
 
-Each method has its own job file in every group; to run a method, start from that method's directory
-rather than editing `ALGO` in another method's job file, because some job files carry method-specific
-`EXTRA_OVERRIDES`. The NPO hyperparameters are the environment variables `NPO_BETA` (β) and `NPO_ALPHA` (α)
-of the job file.
+The paper's runs were launched on a managed cluster with a job wrapper that also uploaded checkpoints and
+resumed preempted jobs. That wrapper is not part of this repository: a run started with `run.sh` is not
+resumable, and 7 of the 32 archived runs were resumed at least once (`python3 tools/lineage.py`).
 
 ### 4.5 Recomputing the paper tables from the logs
 
@@ -182,12 +187,12 @@ tables in `experiments/paper_tables/` and reports 37 of 37 rows reproduced (32 r
 
 † = old log-probabilities taken from the rollout sampler instead of being recomputed by the trainer.
 
-Each `experiments/<group>/<method>/` contains `job.yaml` (the settings of the run), `launch.sh`, `run.json`,
+Each `experiments/<group>/<method>/` contains `settings.env` (the settings of the run), `run.sh`, `run.json`,
 `logs/` (stdout and stderr of every node, for every attempt whose logs the platform kept) and `metrics/` (the
 metric files written during training, for every attempt).
 
 We removed private information about the experimental infrastructure (accounts, clusters, storage, IP
-addresses) from the job files and logs, renamed some variables to the names used in this repository, and
+addresses) from the logs, renamed some variables to the names used in this repository, and
 removed an unused setting from the configuration records. The training and evaluation results in the logs are
 unchanged. The library was reduced to what the paper's experiments use after they had been run, so the logs
 mention options and script names that no longer exist; [`docs/EXPERIMENTS.md`](docs/EXPERIMENTS.md) lists them.

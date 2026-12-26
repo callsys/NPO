@@ -145,7 +145,6 @@ class LLMServerClient:
             # priority & validate are only consumed by vLLM rollout server.
             is_validate = bool(kwargs.pop("validate", False))
             kwargs.pop("submit_seq", None)
-            kwargs.pop("prompt_global_steps", None)
             priority = kwargs.pop("priority", 0)
             vllm_extra = {}
             if self.config.actor_rollout_ref.rollout.name == "vllm":
@@ -301,7 +300,6 @@ class FullyAsyncLLMServerClient(LLMServerClient):
         sampling_params = dict(sampling_params)
         is_validate = bool(kwargs.pop("validate", False))
         submit_seq = kwargs.pop("submit_seq", None)
-        prompt_global_steps = kwargs.pop("prompt_global_steps", None)
 
         if original_max_tokens is None:
             # Without an explicit limit each attempt falls back to the server-side default, which is

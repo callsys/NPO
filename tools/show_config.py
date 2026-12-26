@@ -3,40 +3,29 @@
 
     python3 tools/show_config.py experiments/<group>/<method>
 
-Runs `verl-npo/integrations/azure/recipes/train.sh <algo> --dry-run` with the environment of the run's
-job.yaml and prints every Hydra override it would pass to the trainer. Needs `bash` and `pyyaml`.
+Runs the run's `run.sh --dry-run` (i.e. `verl-npo/examples/npo_trainer/train.sh <algo> --dry-run` with
+the run's `settings.env`) and prints every Hydra override it would pass to `verl.trainer.main_ppo`.
+Needs `bash`.
 """
-import json
 import os
 import subprocess
 import sys
-import tempfile
-
-import yaml
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CAPTURE = "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\"\n"
 
 
 def overrides(run):
     library = os.path.join(ROOT, "verl-npo")
-    recipe = os.path.join(library, "integrations", "azure", "recipes", "train.sh")
-    env = yaml.safe_load(open(os.path.join(run, "job.yaml")))["environment"]["env"]
-    env.update(json.load(open(os.path.join(run, "run.json"))).get("unified_env") or {})
-    with tempfile.TemporaryDirectory() as work:
-        capture = os.path.join(work, "capture.sh")
-        open(capture, "w").write(CAPTURE)
-        os.chmod(capture, 0o755)
-        environment = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "TMPDIR")}
-        environment.update({k: str(v) for k, v in env.items()})
-        environment.update(PYTHON=capture, MODEL_PATH="/path/to/model", DATA_DIR="/path/to/data",
-                           MATH_REWARD_FILE="/path/to/math_reward.py", EXPERIMENT_NAME="dry-run")
-        result = subprocess.run(["bash", recipe, environment["ALGO"], "--dry-run"], cwd=library,
-                                env=environment, capture_output=True, text=True)
+    environment = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "TMPDIR")}
+    environment.update(MODEL_PATH="/path/to/model", DATA_DIR="/path/to/data", OUTPUT_DIR="/path/to/output",
+                       ALFWORLD_DATA="/path/to/alfworld", WEBSHOP_DATA_DIR="/path/to/webshop",
+                       EXPERIMENT_NAME="dry-run")
+    result = subprocess.run(["bash", os.path.join(run, "run.sh"), "--dry-run"], env=environment,
+                            capture_output=True, text=True)
     if result.returncode != 0:
-        raise SystemExit(result.stderr.strip() or f"train.sh exited with {result.returncode}")
+        raise SystemExit(result.stderr.strip() or f"run.sh exited with {result.returncode}")
     print(result.stderr.strip(), file=sys.stderr)
-    return [line.replace(library, "<verl-npo>") for line in result.stdout.splitlines()]
+    return [line.replace(library, "<verl-npo>").replace(ROOT, "<repo>") for line in result.stdout.splitlines()]
 
 
 def main():

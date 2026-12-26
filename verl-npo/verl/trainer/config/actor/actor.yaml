@@ -85,17 +85,11 @@ policy_loss:
   # Upper cap on the detached BPO weight; the sign-dependent mask uses the uncapped weight.
   bpo_weight_cap: 3.0
 
-  # Bound the vocabulary workspace; intermediates are recomputed in backward.
-  npo_kl_chunk_size: 256
+  # NPO: decay beta of the slow average m <- beta * m + (1 - beta) * theta.
+  npo_beta: 0.99
 
-  # Decay beta of the slow average m <- beta * m + (1 - beta) * theta (0 keeps the anchor fixed).
-  npo_beta: 0.0
-
-  # Number of update_actor calls between anchor updates.
-  npo_ema_update_every: 1
-
-  # Look-ahead weight alpha in [0, 1) of the anchor phi <- alpha * theta + (1 - alpha) * m.
-  npo_alpha: 0.0
+  # NPO: look-ahead weight alpha of the anchor phi <- alpha * theta + (1 - alpha) * m.
+  npo_alpha: 0.9
 
 # Constant C in Dual-clip PPO; clips when advantage < 0 and ratio > C
 clip_ratio_c: 3.0

@@ -136,7 +136,8 @@ class PPOTrainer(ABC):
         # track mini-batch index within a parameter_sync_step cycle for Decoupled PPO
         self.local_trigger_step = 0
         self._restored_tq_prompt_count = 0
-        # Monotonic submission counter for deterministic FIFO tie-breaking and version-gated partial rollouts.
+        # Position of each prompt in the order of submission: breaks ties in the replay buffer and
+        # decides which weight version a chunk of a response waits for (rollout.async_partial_chunk_tokens).
         self._prompt_submit_seq = 0
 
     def _build_replay_buffer(self) -> ReplayBuffer:
@@ -440,33 +441,17 @@ class PPOTrainer(ABC):
             experiment_name=self.config.trainer.experiment_name,
         )
 
-        # perform validation before training (also captures step-0 online OOD NLL baseline)
-        resumed = os.environ.get("AML_AUTO_RESUME") == "1" and self.global_steps > 0
-        final_resume = resumed and self.global_steps == self.total_training_steps
-        val_only = self.config.trainer.get("val_only", False)
-        if final_resume or (self.config.trainer.get("val_before_train", True) and (not resumed or val_only)):
+        # perform validation before training
+        if self.config.trainer.get("val_before_train", True):
             self.on_validate_begin()
             val_metrics = self._validate()
             self.on_validate_end()
             assert val_metrics, f"{val_metrics=}"
             pprint(f"Initial validation metrics: {val_metrics}")
             self.logger.log(data=val_metrics, step=self.global_steps)
-            if val_only or final_resume:
-                if self.global_steps == self.total_training_steps:
-                    print(f"Final validation metrics: {val_metrics}", flush=True)
+            if self.config.trainer.get("val_only", False):
                 self._shutdown_dump_executor()
-                self._shutdown_train_dataloader()
                 return
-        elif not resumed:
-            online_nll_cfg = self.config.trainer.get("online_ood_nll", None)
-            if online_nll_cfg and bool(online_nll_cfg.get("enable", False)):
-                nll_results = self.actor_rollout_wg.eval_online_ood_nll(
-                    docs_per_domain=int(online_nll_cfg.get("docs_per_domain", 40)),
-                    max_tokens=int(online_nll_cfg.get("max_tokens", 512)),
-                )
-                base_nll = nll_results[0] if isinstance(nll_results, list) and nll_results else nll_results
-                if isinstance(base_nll, dict):
-                    self.logger.log(data=base_nll, step=self.global_steps)
 
         current_epoch = self.global_steps // self.steps_per_epoch
         progress_bar = tqdm(total=self.total_training_steps, initial=self.global_steps, desc="Training Progress")
@@ -499,11 +484,9 @@ class PPOTrainer(ABC):
                 self._stop_profiling()
 
                 # 2. save checkpoint
-                save_due = self.config.trainer.save_freq > 0 and (
+                if self.config.trainer.save_freq > 0 and (
                     is_last_step or self.global_steps % self.config.trainer.save_freq == 0
-                )
-                save_after_cleanup = save_due and os.environ.get("AML_AUTO_RESUME") == "1"
-                if save_due and not save_after_cleanup:
+                ):
                     with marked_timer("save_checkpoint", self.timing_raw, color="green"):
                         self._save_checkpoint()
 
@@ -533,10 +516,6 @@ class PPOTrainer(ABC):
             # 7. cleanup transfer queue
             tq.kv_clear(keys=batch.keys, partition_id=batch.partition_id)
 
-            if save_after_cleanup:
-                with marked_timer("save_checkpoint", self.timing_raw, color="green"):
-                    self._save_checkpoint()
-                metrics["timing_s/save_checkpoint"] = self.timing_raw["save_checkpoint"]
             dapo_filtered_reward_counts = metrics.pop(DAPO_FILTERED_REWARD_COUNTS_KEY, None)
             self.logger.log(data=metrics, step=self.global_steps)
             if dapo_filtered_reward_counts:
@@ -931,24 +910,7 @@ class PPOTrainer(ABC):
                 logger.info(f"Loading TransferQueue state from {tq_ckpt_path}")
                 tq.load_checkpoint(tq_ckpt_path)
                 self._restored_tq_prompt_count = _count_tq_prompt_groups()
-                # Restore monotonic submit_seq counter so resumed runs preserve FIFO ordering and
-                # version-gated partial-rollout batch_m alignment across preemptions.
-                restored_data = tq.kv_list("train") or {}
-                restored_items = restored_data.get("train", {})
-                max_seq = max(
-                    (
-                        int(tag.get("submit_seq", -1))
-                        for tag in restored_items.values()
-                        if tag.get("is_prompt", False)
-                    ),
-                    default=-1,
-                )
-                min_step_seq = self.global_steps * int(self.config.data.train_batch_size) - 1
-                self._prompt_submit_seq = max(max_seq, min_step_seq) + 1
-                logger.info(
-                    f"Restored {self._restored_tq_prompt_count} training prompt groups from TransferQueue "
-                    f"(prompt_submit_seq={self._prompt_submit_seq})"
-                )
+                logger.info(f"Restored {self._restored_tq_prompt_count} training prompt groups from TransferQueue")
 
     def _reissue_inflight_prompts(self, partition_id: str = "train") -> int:
         """Restart checkpointed pending/running prompt groups from their persisted prompt data."""
@@ -976,17 +938,9 @@ class PPOTrainer(ABC):
         if old_trajectory_keys:
             tq.kv_clear(keys=old_trajectory_keys, partition_id=partition_id)
 
-        # Treat this as a new dispatch attempt for the resumed training step while preserving submit_seq.
+        # Treat this as a new dispatch attempt for the resumed training step.
         tu.assign_non_tensor_data(batch, "global_steps", self.global_steps)
-        tags = [
-            {
-                "is_prompt": True,
-                "status": "pending",
-                "global_steps": self.global_steps,
-                "submit_seq": int(items[uid].get("submit_seq", idx)),
-            }
-            for idx, uid in enumerate(inflight_uids)
-        ]
+        tags = [{"is_prompt": True, "status": "pending", "global_steps": self.global_steps} for _ in inflight_uids]
         tq.kv_batch_put(keys=inflight_uids, partition_id=partition_id, tags=tags)
         self.agent_loop_manager.generate_sequences(batch)
 
@@ -1052,14 +1006,7 @@ class PPOTrainer(ABC):
         # save TransferQueue state for async modes so in-flight prompts (already fetched from the
         # dataloader but not yet trained into this checkpoint's weights) survive a restart:
         # finished trajectories are restored as-is, pending/running prompts are re-issued on resume.
-        callback_kwargs = {}
-        if self.trainer_mode != "sync" and os.environ.get("AML_AUTO_RESUME") == "1":
-            from integrations.azure.queue_checkpoint import save_distributed_queue
-
-            callback_kwargs['queue_state'] = save_distributed_queue(
-                self.checkpoint_callback, local_global_step_folder, self.global_steps, self.config.transfer_queue
-            )
-        elif self.trainer_mode != "sync":
+        if self.trainer_mode != "sync":
             tq.save_checkpoint(
                 os.path.join(local_global_step_folder, "transfer_queue"),
                 metadata={"global_steps": self.global_steps},
@@ -1083,7 +1030,7 @@ class PPOTrainer(ABC):
             f.write(str(self.global_steps))
 
         self.checkpoint_callback.on_save(
-            trainer=self, global_step=self.global_steps, checkpoint_dir=local_global_step_folder, async_save=False, **callback_kwargs
+            trainer=self, global_step=self.global_steps, checkpoint_dir=local_global_step_folder, async_save=False
         )
 
     def _validate(self) -> dict[str, float]:
@@ -1259,18 +1206,15 @@ class PPOTrainer(ABC):
             sample_turns,
             expected_acc_counts=expected_acc_counts,
         )
-        # Optional online multi-domain NLL evaluation (tracks Base Capability drift in real time).
-        online_nll_cfg = self.config.trainer.get("online_ood_nll", None)
-        if online_nll_cfg and bool(online_nll_cfg.get("enable", False)):
-            docs_per_domain = int(online_nll_cfg.get("docs_per_domain", 40))
-            max_tokens = int(online_nll_cfg.get("max_tokens", 512))
-            nll_results = self.actor_rollout_wg.eval_online_ood_nll(
-                docs_per_domain=docs_per_domain, max_tokens=max_tokens
+        # General-text NLL of the current policy (trainer.general_nll), evaluated with every validation.
+        general_nll = self.config.trainer.get("general_nll", None)
+        if general_nll and general_nll.get("enable", False):
+            results = self.actor_rollout_wg.eval_general_nll(
+                corpus_file=general_nll.corpus_file,
+                docs_per_domain=int(general_nll.docs_per_domain),
+                max_tokens=int(general_nll.max_tokens),
             )
-            if isinstance(nll_results, list) and nll_results:
-                val_metrics.update(nll_results[0])
-            elif isinstance(nll_results, dict):
-                val_metrics.update(nll_results)
+            val_metrics.update(results[0])
         return val_metrics
 
     def _maybe_log_val_generations(self, inputs, outputs, scores):

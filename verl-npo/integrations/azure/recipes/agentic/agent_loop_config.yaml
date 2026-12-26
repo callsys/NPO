@@ -1,2 +1,0 @@
-- name: gigpo_multi_env
-  _target_: integrations.azure.recipes.agentic.agent_loop.GiGPOMultiEnvAgentLoop

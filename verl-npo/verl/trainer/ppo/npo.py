@@ -24,11 +24,33 @@ import torch
 from tensordict import TensorDict
 from torch.utils.checkpoint import checkpoint
 
-from verl.trainer.distillation.tail_kl import compute_logspace_topk_tail_kl
 from verl.utils import tensordict_utils as tu
 from verl.utils.ulysses import get_ulysses_sequence_parallel_world_size, slice_input_tensor
 from verl.workers.config import ActorConfig
 from verl.workers.utils.losses import ppo_loss
+
+
+# Tokens per chunk of the full-vocabulary workspace; its intermediates are recomputed in backward.
+KL_CHUNK_SIZE = 256
+
+
+@torch.no_grad()
+def update_anchor(policy: torch.nn.Module, anchor: torch.nn.Module, slow: dict, beta: float, alpha: float) -> None:
+    """Nesterov anchor, after an optimizer step of the policy.
+
+        m   <- beta * m + (1 - beta) * theta        slow average, kept in FP32 in ``slow``
+        phi <- alpha * theta + (1 - alpha) * m      anchor, written to the parameters of ``anchor``
+
+    ``slow`` starts as the anchor's parameters, i.e. the initial policy.
+    """
+    theta = dict(policy.named_parameters())
+    for name, phi in anchor.named_parameters():
+        value = theta[name].data.to(device=phi.device, dtype=torch.float32)
+        if name not in slow:
+            slow[name] = phi.data.detach().float().clone()
+        m = slow[name]
+        m.mul_(beta).add_(value, alpha=1.0 - beta)
+        phi.data.copy_(m.mul(1.0 - alpha).add(value, alpha=alpha).to(dtype=phi.dtype))
 
 
 def validate_npo_anchor_model(module: torch.nn.Module) -> None:
@@ -49,6 +71,31 @@ def _capturing_anchor(data: TensorDict) -> bool:
     if capture and torch.is_grad_enabled():
         raise RuntimeError("NPO anchor capture requires a no-grad forward.")
     return bool(capture)
+
+
+def _partition_kl(
+    student_head_log_probs: torch.Tensor,
+    student_tail_log_prob: torch.Tensor,
+    teacher_head_log_probs: torch.Tensor,
+    teacher_tail_mass: torch.Tensor,
+) -> torch.Tensor:
+    """KL on a shared head-plus-tail partition, with an accurately computed log tail.
+
+    The "teacher" is the sampler and the "student" the policy (or the anchor). The student's tail
+    is a logsumexp over its actual tail logits, which preserves arbitrarily small tails; no epsilon
+    floor changes the objective. The caller supplies a normalized, frozen sampler partition. The
+    reduction is accumulated in FP64. Zero sampler categories contribute zero, including an empty
+    tail for a full head.
+    """
+    log_p = teacher_head_log_probs.detach().double()
+    p = log_p.exp()
+    positive = p > 0
+    log_ratio = torch.where(positive, log_p, 0.0) - torch.where(positive, student_head_log_probs.double(), 0.0)
+    tail = teacher_tail_mass.detach().double()
+    tail_log_ratio = tail.clamp_min(torch.finfo(torch.float64).tiny).log() - torch.where(
+        tail > 0, student_tail_log_prob.double(), 0.0
+    )
+    return (p * log_ratio).sum(-1) + tail * tail_log_ratio
 
 
 def _kl_chunk(logits, ids, sampler_log_probs, sampler_tail, sampled_ids, anchor_head=None, anchor_tail=None):
@@ -82,7 +129,7 @@ def _kl_chunk(logits, ids, sampler_log_probs, sampler_tail, sampled_ids, anchor_
             tail_logits = work.scatter(-1, ids, float("-inf"))
             log_tail = tail_logits.logsumexp(-1).double() - log_z
             student_tail = log_tail.double().exp()
-    kl = compute_logspace_topk_tail_kl(head, log_tail, sampler_log_probs, sampler_tail)
+    kl = _partition_kl(head, log_tail, sampler_log_probs, sampler_tail)
     if anchor_head is None:
         return kl, student_tail, sampled_log_probs, head, log_tail
 
@@ -105,7 +152,7 @@ def npo_topk_tail_kl(
     sampler_ids: torch.Tensor,
     sampler_log_probs: torch.Tensor,
     support_complete: torch.Tensor | None = None,
-    chunk_size: int = 256,
+    chunk_size: int = KL_CHUNK_SIZE,
     sampled_ids: torch.Tensor | None = None,
     return_head_tail: bool = False,
     anchor_head_log_probs: torch.Tensor | None = None,
@@ -260,7 +307,6 @@ def npo_logits_processor(student_logits: torch.Tensor, data: TensorDict, config:
         ids.squeeze(0),
         log_mu.squeeze(0),
         complete.squeeze(0),
-        chunk_size=config.policy_loss.npo_kl_chunk_size,
         sampled_ids=sampled_ids.squeeze(0),
         return_head_tail=capture,
         anchor_head_log_probs=anchor_head.squeeze(0) if anchor_head is not None else None,

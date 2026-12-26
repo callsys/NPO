@@ -1120,9 +1120,8 @@ def apply_bypass_mode(
     Uses compute_policy_loss_bypass_mode() which supports:
     - loss_type="ppo_clip" (default): PPO clipped objective (IS handled by ratio)
     - loss_type="reinforce": REINFORCE with explicit IS weights
-    - loss_type="bpo": Practical BPO with complementary-probability weights, without IS/RS
 
-    PPO-clip and REINFORCE also support rejection sampling (RS).
+    Both loss types benefit from rejection sampling (RS) which masks out-of-distribution samples.
 
     Note:
         The implementation is copied from szrlee <szrlee@gmail.com>.
@@ -1141,5 +1140,5 @@ def apply_bypass_mode(
     with open_dict(policy_loss_config):
         # Pass rollout_correction config to actor for loss computation and metrics
         policy_loss_config["rollout_correction"] = rollout_corr_config
-        # Always use the dispatcher, including BPO's sampler-probability path.
+        # Always use bypass_mode loss function which handles both loss_types
         policy_loss_config["loss_mode"] = "bypass_mode"

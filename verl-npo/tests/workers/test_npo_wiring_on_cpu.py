@@ -43,8 +43,7 @@ def config():
         loss_agg_mode="token-mean",
         policy_loss=PolicyLossConfig(
             loss_mode="npo",
-            npo_kl_chunk_size=2,
-            rollout_correction=RolloutCorrectionConfig.bypass_npo(),
+            rollout_correction=RolloutCorrectionConfig(bypass_mode=True, loss_type="npo", rollout_is=None, rollout_rs=None),
         ),
     )
 

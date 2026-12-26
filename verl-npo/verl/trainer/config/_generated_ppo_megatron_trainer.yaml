@@ -119,7 +119,8 @@ actor_rollout_ref:
       dro_beta: null
       bpo_epsilon: 0.1
       bpo_weight_cap: 3.0
-      npo_kl_chunk_size: 256
+      npo_beta: 0.99
+      npo_alpha: 0.9
     clip_ratio_c: 3.0
     loss_agg_mode: token-mean
     loss_scale_factor: null
@@ -360,6 +361,9 @@ actor_rollout_ref:
       num_repeat_rollouts: null
     calculate_log_probs: true
     topk_log_probs: 0
+    sampler_weight_quant: none
+    sampler_weight_quant_group_size: 128
+    async_partial_chunk_tokens: 0
     agent:
       _target_: verl.workers.config.AgentLoopConfig
       num_workers: 8

@@ -4,19 +4,18 @@
 
 | File | Content |
 |---|---|
-| `job.yaml` | The job file of the run. The settings that differ between runs are in its `environment.env` block; the settings shared by all runs are in `verl-npo/integrations/azure/recipes/train.sh`. Cluster, storage, registry and identity are placeholders (`YOUR_...`). |
-| `launch.sh` | Builds the job directory from `verl-npo/`. Submits nothing. |
+| `settings.env` | The settings of the run, as shell assignments. The settings shared by all runs are in `verl-npo/examples/npo_trainer/train.sh`. |
+| `run.sh` | Starts the run with these settings; `--dry-run` prints the configuration. |
 | `run.json` | Experiment name, container image, names of the training runs and of the log sets. |
 | `logs/` | stdout/stderr of every node, for every attempt the platform kept (`std_log_process_<node>.txt`, `retry_001/...`). |
 | `metrics/<training run>/` | `metrics.jsonl` written by the head node of each attempt, the list of stored files with modification times (`blobs.json`), the committed checkpoints (`checkpoints.json`), and `config/run-identity.json`. |
 
 `experiments/manifest.json` lists all runs. `experiments/paper_tables/` holds the paper's result tables
 (LaTeX) that `tools/verify_tables.py` compares against. `experiments/aime_35b/data/` and
-`experiments/aime_35b/math_reward.py` are the training/evaluation data and the scorer that are packaged with
-every AIME job.
+`experiments/aime_35b/math_reward.py` are the training/evaluation data and the scorer of the AIME runs.
 
 Private information about the infrastructure (accounts, subscriptions, clusters, storage, registry, user
-names, IP addresses, platform job ids) was removed from job files, logs and metric files; IP addresses and
+names, IP addresses, platform job ids) was removed from logs and metric files; IP addresses and
 ids are replaced consistently, so lines that refer to the same node still do. Some variables in the records
 were renamed to the names used in this repository, and an unused setting was removed from the configuration
 records (one line of each configuration dump in the logs, one key of each `run-identity.json`); the file sizes
@@ -24,43 +23,41 @@ listed in `blobs.json` are those of the files in this repository. The training a
 unchanged.
 
 The experiments were run with a development version of the library that also contained earlier variants
-of the method and stress-test options. After the runs, the library was reduced to the code path the
-experiments used. The logs therefore mention things that no longer exist:
+of the method and stress-test options, and they were launched on a managed cluster by a job wrapper that
+installed the environment, started Ray, uploaded checkpoints and resumed preempted jobs. After the runs,
+the library was reduced to the code path the experiments used, and the wrapper was replaced by plain
+scripts. The logs therefore mention things that no longer exist:
 
 - options that selected the path now hard-wired: `npo_anchor=trainer`, `npo_scope=token_rb`,
   `npo_anchor_mix=0.0`, `async_partial_pause_seconds=-1`;
-- a value that is now left at its default: `npo_kl_chunk_size=256`;
+- values that are now fixed: `npo_kl_chunk_size=256`, `npo_ema_update_every=1`;
 - options that were switched off in every run: `sampler_sync_every=1`, `sampler_weight_noise_scale=0.0`,
   `sampler_weight_fp8=false`, and the alternative anchor updates;
 - a default that every run overrode: `loss_agg_mode=prompt-mean` appears first in the override lists of the
   logs and is replaced by `token-mean` later in the same list;
-- the script names `train_algo.sh`, `train_async.sh`, `train_agentic_async.sh` (now one file,
-  `integrations/azure/recipes/train.sh`) and the directory `amlt/rl/train/code` (now `launcher/`).
+- `trainer.online_ood_nll.*` (now `trainer.general_nll.*`), and its metrics other than `val/ood_nll_raw`,
+  `val/ood_ppl_raw` and `val/ood_delta_nll`; the metrics `actor/npo_H_*`, which were always 0;
+- the scripts `train_algo.sh`, `train_async.sh`, `train_agentic_async.sh` (now
+  `examples/npo_trainer/train.sh`), the job wrapper (`batch-node.sh`, `cluster.py`, `integrations/azure`),
+  its checkpoint upload and resume messages, and the job variables that controlled it.
 
-The corresponding environment variables were dropped from the job files. `python3 tools/show_config.py
-experiments/<group>/<method>` prints the configuration this repository starts for a run; apart from the
-options above it is the configuration recorded in the run's logs.
+`python3 tools/show_config.py experiments/<group>/<method>` prints the configuration this repository starts
+for a run. Apart from the items above, output locations, and checkpoint saving (off by default now), it is
+the configuration recorded in the run's logs.
 
-## From job file to training command
+## From settings to training command
 
-1. `amlt run job.yaml` uploads `code/` and starts `bash batch-node.sh` on every node.
-2. `verl-npo/launcher/batch-node.sh` unpacks `verl-src.tar.gz`, runs `install.sh` (Python environment),
-   downloads the model (`MODEL_BLOB_DIR=<hf repo>@<revision>`), prepares the task data and the perplexity
-   corpus, then runs `cluster.py`.
-3. `verl-npo/launcher/cluster.py` forms the Ray cluster across nodes, handles checkpoints and resume, and
-   runs `integrations/azure/recipes/train.sh $ALGO` on the head node.
-4. `train.sh` turns the environment of the job file into Hydra overrides (the settings shared by all
-   methods, the task selected by `TASK`, and the method selected by its first argument) and starts
-   `python -m integrations.azure.launch ... -- <overrides>`, i.e. verl's `main_ppo` with the v1
-   `separate_async` trainer.
+1. `verl-npo/examples/npo_trainer/install.sh` creates the Python environment.
+2. `verl-npo/examples/npo_trainer/prepare.sh` downloads the model (`MODEL=<hf repo>@<revision>`), builds the
+   task data in `DATA_DIR` and fetches the perplexity corpus.
+3. `experiments/<group>/<method>/run.sh` loads `settings.env` and calls
+   `verl-npo/examples/npo_trainer/train.sh $ALGO`, which turns the settings into Hydra overrides (the
+   settings shared by all methods, the task selected by `TASK`, and the method) and starts
+   `python -m verl.trainer.main_ppo <overrides>`: verl's v1 `separate_async` trainer on a running Ray
+   cluster.
 
-`python3 tools/show_config.py experiments/<group>/<method>` runs step 4 in dry-run mode and prints the full
-list of overrides without starting anything.
-
-To run outside Azure ML, steps 1–3 have to be replaced by your own cluster setup; step 4 needs the
-environment variables of the job file (plus `unified_env` of `run.json`, where present), `MODEL_PATH`,
-`DATA_DIR` with `train.parquet` and `eval.parquet`, for `TASK=dapo-aime-async` also `MATH_REWARD_FILE`
-(the path of `experiments/aime_35b/math_reward.py`), and a Ray cluster.
+`python3 tools/show_config.py experiments/<group>/<method>` runs step 3 in dry-run mode and prints the full
+list of overrides without starting anything. `README.md` has the commands.
 
 ## Settings shared by the 35B groups
 
@@ -92,8 +89,8 @@ samples per problem.
 ### `aime_35b` — DAPO-Math-17k training, AIME 2024/2025/2026 evaluation
 
 1600 policy updates (50 cycles). Training set 17175 problems, evaluation 30 problems per AIME year (packaged
-files, see `experiments/aime_35b/data/manifest.json`). Max prompt length 2048. All runs resumable
-(`AML_AUTO_RESUME=1`, checkpoint every 5 cycles).
+files, see `experiments/aime_35b/data/manifest.json`). Max prompt length 2048. All runs were resumable
+(see below).
 
 | Run | `ALGO` | Method-specific settings |
 |---|---|---|
@@ -148,18 +145,19 @@ WebShop 15. No run is resumable.
 | `grpo`, `gspo`, `sc`, `tis-sc`, `bpo` | `grpo`, `gspo`, `sc`, `tis-sc`, `bpo-paper` | — |
 | `npo` | `npo` | β 0.99, α 0.90 |
 
-These six jobs get one extra environment variable when the job is built,
-`ROLLOUT_MAX_NUM_BATCHED_TOKENS=32768` (`unified_env` in `run.json`); the launcher's default is 16384.
+These six runs set `ROLLOUT_MAX_NUM_BATCHED_TOKENS=32768`; the other runs use 16384.
 
 ## Attempts, retries and resumed runs
 
-Jobs ran on preemptible capacity. Two mechanisms existed:
+This section describes the archived runs. Their jobs ran on preemptible capacity, and the job wrapper
+that is not part of this repository handled a preemption in one of two ways (the "Resumable" columns of the
+tables above):
 
-- **Not resumable** (`SAVE_FREQ=-1`): a preempted job was restarted by the platform from step 0 as a new
+- **Not resumable**: a preempted job was restarted by the platform from step 0 as a new
   training run. `logs/` then has the first attempt at the top level and the completed attempt under
   `retry_001/`, and `metrics/` has two training-run directories. The paper numbers come from the completed
   attempt.
-- **Resumable** (`AML_AUTO_RESUME=1`, `SAVE_FREQ=5`): a checkpoint is committed every 5 cycles; a restarted
+- **Resumable**: a checkpoint was committed every 5 cycles; a restarted
   job continues from the last committed checkpoint under the same training-run name
   (`<algo>-<task>-aml-<id>`). Steps after the last committed checkpoint are trained again by the next
   attempt. `tools/lineage.py` reconstructs which attempt produced each step of the final model, and
@@ -174,8 +172,7 @@ task score of a run; the "Base Model" row is the mean of the step-0 evaluations 
 
 ## Container images and environment
 
-The jobs ran in internal container images that are not distributed. The node scripts need an image with
-CUDA 13 drivers and `curl`, and they check what the paper runs had: A100-80G GPUs in the requested number
-(`batch-node.sh`) and host names `node-<i>` (`cluster.py`); adapt these checks for other hardware. The Python environment is created on the node by `install.sh` with `uv pip install` from the
-package list in that script, followed by `pip install --no-deps -e .`. The exact package set of every
-attempt can be read from the install output at the beginning of its log.
+The jobs ran in internal container images that are not distributed, on A100-80G GPUs with CUDA 13 drivers.
+The Python environment was created on each node by `uv pip install` from the package list that is now in
+`verl-npo/examples/npo_trainer/install.sh`, followed by `pip install --no-deps -e .`. The exact package set
+of every attempt can be read from the install output at the beginning of its log.

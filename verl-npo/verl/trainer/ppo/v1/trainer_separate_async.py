@@ -203,11 +203,12 @@ class PPOTrainerSeparateAsync(PPOTrainer):
     def _compute_old_log_prob(self, batch: KVBatchMeta, metrics: dict) -> KVBatchMeta:
         """Version-aware old_log_probs computation for Decoupled PPO.
 
-        Uses save_model_to_cpu / restore_model_from_cpu across a parameter_sync_step cycle
-        so all mini-batches within the cycle share the same stable cycle-start local anchor π_0:
-        - local_trigger_step == 0: Current weights are π_0 -> save to CPU, compute directly.
-        - local_trigger_step >= 1: Save current weights -> restore π_0 -> compute -> restore current.
-        In bypass mode, delegates directly to the base class.
+        In bypass mode, delegates to the base class (copies rollout_log_probs directly).
+        In Decoupled mode, all mini-batches within a parameter_sync_step cycle use the same stable π_old,
+        the weights at the start of the cycle:
+
+        - local_trigger_step == 0: Current weights are π_old → save them, compute directly.
+        - local_trigger_step >= 1: Swap current weights with π_old → compute → swap back.
         """
         rollout_corr_config = self.config.algorithm.get("rollout_correction", None)
         bypass_recomputing_logprobs = rollout_corr_config and rollout_corr_config.get("bypass_mode", False)
@@ -218,8 +219,7 @@ class PPOTrainerSeparateAsync(PPOTrainer):
             self.actor_rollout_wg.save_model_to_cpu(0)
             return super()._compute_old_log_prob(batch, metrics)
         else:
-            # In-place swap current weights <-> saved cycle-start anchor pi_0, compute, then swap back.
-            # When FSDP2 has ample VRAM, snapshot 0 resides on GPU HBM (2 TB/s) instead of CPU PCIe.
+            # Swap in place instead of keeping a second snapshot of the current weights.
             self.actor_rollout_wg.swap_model_with_saved(0)
             try:
                 result = super()._compute_old_log_prob(batch, metrics)
@@ -252,7 +252,7 @@ class PPOTrainerSeparateAsync(PPOTrainer):
 
     def _rollout_weights_quantized(self) -> bool:
         """Whether the rollout servers hold a quantised copy of the weights."""
-        rollout_cfg = self.config.actor_rollout_ref.rollout
+        rollout_cfg = self.config.get("actor_rollout_ref", {}).get("rollout", {})
         return str(rollout_cfg.get("sampler_weight_quant", "none") or "none").strip().lower() != "none"
 
     def _will_validate_this_step(self) -> bool:
@@ -433,19 +433,18 @@ class PPOTrainerSeparateAsync(PPOTrainer):
                 self.clear_sticky_cache()
             prepare_seconds = time.perf_counter() - prepare_start
 
-        # When validation is about to run with quantised rollout weights, on_validate_begin() immediately
-        # pauses training rollouts and overwrites replicas with clean=True weights (and
-        # on_validate_end() restores clean=False weights unless is_last_step). Skip the
-        # redundant pre-validation sync here to avoid 3x weight broadcasts (~35s wasted on 35B).
-        skip_sync_for_val = self._rollout_weights_quantized() and self._will_validate_this_step()
-        is_last_no_val = (self.global_steps >= self.total_training_steps) and not self._will_validate_this_step()
-        if not skip_sync_for_val and not is_last_no_val:
+        # With quantised rollout weights, a validation that follows this step installs the trainer
+        # weights itself (on_validate_begin) and the quantised ones afterwards (on_validate_end), and
+        # after the last step nothing samples any more: the sync here would be redundant.
+        if self._rollout_weights_quantized() and (
+            self._will_validate_this_step() or self.global_steps >= self.total_training_steps
+        ):
+            self._pending_sync_metrics = {}
+        else:
             with marked_timer("update_weights", self.timing_raw, color="red"):
                 self._pending_sync_metrics = dict(
                     self.standalone_checkpoint_manager.update_weights(self.global_steps) or {}
                 )
-        else:
-            self._pending_sync_metrics = {}
 
         if config.enable_switch:
             self._pending_sync_metrics.update(decision_metrics)
@@ -469,7 +468,7 @@ class PPOTrainerSeparateAsync(PPOTrainer):
         """Install committed weights and make Hybrid replicas available for generation."""
         if not self._enable_hybrid_replicas:
             return
-        self.checkpoint_manager.update_weights(self.global_steps, clean=clean)
+        self.checkpoint_manager.update_weights(self.global_steps, **({"clean": True} if clean else {}))
         self.checkpoint_manager.resume_generation_replicas()
         if not already_registered:
             self.add_replicas_to_balancer()

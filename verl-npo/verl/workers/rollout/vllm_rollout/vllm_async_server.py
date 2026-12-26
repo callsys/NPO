@@ -191,8 +191,6 @@ class vLLMHttpServer:
         # Separate training-only pause gate used during validation so clean=True validation weights
         # never contaminate concurrent background training rollouts.
         self._train_paused = False
-        self._train_resume_event = asyncio.Event()
-        self._train_resume_event.set()
         # Set by abort_all_requests(reject_request=True) when no resume is coming soon.
         self._rejecting = False
 
@@ -1241,10 +1239,6 @@ class vLLMHttpServer:
     async def set_train_paused(self, paused: bool):
         """Pause or resume non-validation (training) requests independently of validation."""
         self._train_paused = bool(paused)
-        if self._train_paused:
-            self._train_resume_event.clear()
-        else:
-            self._train_resume_event.set()
 
     async def get_global_steps(self) -> Optional[int]:
         """Return the current model weight version installed on this replica."""

@@ -595,10 +595,9 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
                 )
                 self.config.ref.use_dynamic_bsz = self.config.ref.pop("log_prob_use_dynamic_bsz", False)
                 self.config.ref.ppo_max_token_len_per_gpu = self.config.ref.pop("log_prob_max_token_len_per_gpu", None)
-                # When NPO EMA / Nesterov is active, keep ref master weights in fp32 so small
-                # per-update increments (1 - beta) * (theta - ref) do not underflow in bfloat16.
-                actor_policy_loss = self.config.actor.get("policy_loss", {})
-                if float(actor_policy_loss.get("npo_beta", 0.0) or 0.0) > 0.0:
+                # The NPO anchor is kept in fp32 unless a dtype is configured: its per-update
+                # increments (1 - beta) * (theta - anchor) would be lost in bfloat16.
+                if self.config.actor.get("policy_loss", {}).get("loss_mode") == "npo":
                     if self.config.ref.get("fsdp_config", None) is not None:
                         if self.config.ref.fsdp_config.get("model_dtype", None) is None:
                             self.config.ref.fsdp_config.model_dtype = "fp32"
@@ -792,103 +791,52 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
     @DistProfiler.annotate(color="red", role="actor_update", scheduled=True)
     @_with_routing_replay_flag(enabled=True)
     def update_actor(self, data: TensorDict) -> TensorDict:
-        policy = self.config.actor.get("policy_loss") or {}
-        ema_decay = float(policy.get("npo_beta", 0.0) or 0.0)
-        ema_update_every = max(1, int(policy.get("npo_ema_update_every", 1) or 1))
-        ema_nesterov = float(policy.get("npo_alpha", 0.0) or 0.0)
-        has_ref = ema_decay > 0.0 and hasattr(self, "ref") and self.ref is not None
-
-        self._npo_ema_call_count = getattr(self, "_npo_ema_call_count", 0) + 1
-        do_ema_this_call = has_ref and (self._npo_ema_call_count % ema_update_every == 0)
-
-        if do_ema_this_call and ema_nesterov > 0.0:
-            # Initialize FP32 slow EMA anchor m_k on ref_p.device (CPU RAM when offloaded)
-            # to avoid BF16 catastrophic cancellation when alpha_n is high (e.g. 0.90-0.95).
-            if not hasattr(self, "_npo_nesterov_slow"):
-                with torch.no_grad():
-                    self._npo_nesterov_slow = {
-                        name: ref_p.data.detach().float().clone()
-                        for name, ref_p in self.ref.engine.module.named_parameters()
-                    }
-
         output = self.actor.train_mini_batch(data=data)
+        if self.config.actor.policy_loss.get("loss_mode") == "npo":
+            from verl.trainer.ppo.npo import update_anchor
 
-        if do_ema_this_call:
-            with torch.no_grad():
-                actor_params = dict(self.actor.engine.module.named_parameters())
-
-                for name, ref_p in self.ref.engine.module.named_parameters():
-                    act_p = actor_params.get(name)
-                    if act_p is None or ref_p.shape != act_p.shape:
-                        continue
-                    act_data = act_p.data.to(device=ref_p.device, dtype=ref_p.dtype)
-
-                    if ema_nesterov > 0.0:
-                        # Exact FP32 slow-EMA + convex blend (zero BF16 subtraction cancellation):
-                        #   m_{k+1} <- beta * m_k + (1 - beta) * theta_{k+1}
-                        #   ref_{k+1} <- alpha_n * theta_{k+1} + (1 - alpha_n) * m_{k+1}
-                        act_f32 = act_p.data.to(device=ref_p.device, dtype=torch.float32)
-                        m_buf = self._npo_nesterov_slow.get(name)
-                        if m_buf is None:
-                            m_buf = ref_p.data.detach().float().clone()
-                        elif m_buf.device != act_f32.device:
-                            m_buf = m_buf.to(device=act_f32.device)
-                        m_buf.mul_(ema_decay).add_(act_f32, alpha=1.0 - ema_decay)
-                        self._npo_nesterov_slow[name] = m_buf
-                        ref_f32 = m_buf.mul(1.0 - ema_nesterov).add(act_f32, alpha=ema_nesterov)
-                        ref_p.data.copy_(ref_f32.to(dtype=ref_p.dtype))
-                    else:
-                        # Standard Polyak EMA: ref_param <- beta * ref_param + (1 - beta) * actor_param.
-                        ref_p.data.mul_(ema_decay).add_(act_data, alpha=1.0 - ema_decay)
-
+            if not hasattr(self, "_npo_slow"):
+                self._npo_slow = {}
+            policy = self.config.actor.policy_loss
+            update_anchor(
+                self.actor.engine.module, self.ref.engine.module, self._npo_slow, policy.npo_beta, policy.npo_alpha
+            )
         return output.cpu() if output is not None else None
 
     @register(dispatch_mode=Dispatch.ONE_TO_ALL)
-    def eval_online_ood_nll(self, docs_per_domain: int = 40, max_tokens: int = 512) -> dict[str, float]:
-        """Evaluate general-corpus NLL / calibrated NLL / tau* / entropy directly on the live actor."""
-        assert "actor" in self.role, "eval_online_ood_nll requires actor role"
-        if not hasattr(self, "_online_nll_evaluator") or self._online_nll_evaluator is None:
-            from integrations.azure.recipes.general_nll.online_nll import OnlineNLLEvaluator
-
-            proc = self.actor.engine.model_config.get_processor()
-            tokenizer = getattr(proc, "tokenizer", proc)
-            self._online_nll_evaluator = OnlineNLLEvaluator(
-                tokenizer=tokenizer, docs_per_domain=docs_per_domain, max_tokens=max_tokens
-            )
-            if hasattr(self, "_restored_nll_baseline"):
-                self._online_nll_evaluator.baseline = self._restored_nll_baseline
-        # Use engine.eval_mode() so FSDP2 handles CPUOffloadPolicy and module.reshard() cleanly.
-        # Temporarily disable Ulysses SP group because OnlineNLLEvaluator runs standard unsharded forwards.
+    def eval_general_nll(self, corpus_file: str, docs_per_domain: int, max_tokens: int) -> dict[str, float]:
+        """General-text NLL of the live actor; the first call is the baseline of the reported difference."""
+        from verl.utils.general_nll import GeneralNLLEvaluator
         from verl.utils.ulysses import get_ulysses_sequence_parallel_group, set_ulysses_sequence_parallel_group
 
+        if getattr(self, "_general_nll_evaluator", None) is None:
+            proc = self.actor.engine.model_config.get_processor()
+            self._general_nll_evaluator = GeneralNLLEvaluator(
+                tokenizer=getattr(proc, "tokenizer", proc),
+                corpus_file=corpus_file,
+                docs_per_domain=docs_per_domain,
+                max_tokens=max_tokens,
+            )
+        # The evaluator runs ordinary forwards: no sequence parallelism while it runs.
         with self.actor.engine.eval_mode():
-            prev_sp_group = get_ulysses_sequence_parallel_group()
-            if prev_sp_group is not None:
+            sp_group = get_ulysses_sequence_parallel_group()
+            if sp_group is not None:
                 set_ulysses_sequence_parallel_group(None)
             try:
-                metrics = self._online_nll_evaluator.evaluate(self.actor.engine.module, device=get_device_id())
+                return self._general_nll_evaluator.evaluate(self.actor.engine.module, device=get_device_id())
             finally:
-                if prev_sp_group is not None:
-                    set_ulysses_sequence_parallel_group(prev_sp_group)
-        return metrics
+                if sp_group is not None:
+                    set_ulysses_sequence_parallel_group(sp_group)
 
     @register(dispatch_mode=Dispatch.ONE_TO_ALL)
     def load_checkpoint(self, local_path, hdfs_path=None, del_local_after_load=False):
         assert "actor" in self.role, "load_checkpoint only support actor role"
         self.actor.load_checkpoint(local_path, hdfs_path, del_local_after_load)
-        if os.environ.get("AML_AUTO_RESUME") == "1":
-            from integrations.azure.async_worker_state import load
-
-            load(self, local_path)
 
     @register(dispatch_mode=Dispatch.ONE_TO_ALL)
     def save_checkpoint(self, local_path, hdfs_path=None, global_step=0, max_ckpt_to_keep=None):
         assert "actor" in self.role, "save_checkpoint only support actor role"
         self.actor.save_checkpoint(local_path, hdfs_path, global_step, max_ckpt_to_keep)
-        if os.environ.get("AML_AUTO_RESUME") == "1":
-            from integrations.azure.async_worker_state import save
-
-            save(self, local_path)
 
     @register(dispatch_mode=Dispatch.ONE_TO_ALL, blocking=False)
     @RLInsightLogger.trace_state_decorator(
@@ -934,8 +882,8 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
                 str(getattr(self.config.rollout, "sampler_weight_quant", "none") or "none"),
                 int(getattr(self.config.rollout, "sampler_weight_quant_group_size", 128) or 128),
             )
-        if quantization.enabled and effective_mode == "delta_sharded":
-            raise ValueError("rollout.sampler_weight_quant does not support delta_sharded.")
+        if quantization.enabled and effective_mode != "nccl":
+            raise ValueError("rollout.sampler_weight_quant needs rollout.checkpoint_engine.backend=nccl.")
 
         # 0. send_weights only for async training with disaggregated trainer and rollout
         if effective_mode != "naive":
@@ -945,10 +893,9 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
                 metrics = await self.checkpoint_engine.send_weights(self.actor.engine, global_steps=global_steps)
             else:
                 per_tensor_param, _ = self.actor.engine.get_per_tensor_param()
-                # In the NCCL checkpoint engine only rank 0 transmits the payload; the other ranks only
-                # drain the FSDP2 all-gather generator, so they do not need the quantised copy.
-                is_sender = effective_mode != "nccl" or getattr(self.checkpoint_engine, "rank", 0) == 0
-                if quantization.enabled and is_sender:
+                # With a single sender only rank 0 transmits the payload; the other ranks only drain the
+                # FSDP2 all-gather generator, so they do not need the quantised copy.
+                if quantization.enabled and getattr(self.checkpoint_engine, "rank", 0) == 0:
                     per_tensor_param = quantization.weights(per_tensor_param, global_steps, clean=clean)
                 metrics = await self.checkpoint_engine.send_weights(per_tensor_param, global_steps=global_steps)
             if self.actor.engine.is_param_offload_enabled:
@@ -991,10 +938,6 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
                 per_tensor_param_base, peft_config=_base_peft_config, base_sync_done=False, global_steps=global_steps
             )
 
-        if quantization.enabled:
-            if peft_config is not None:
-                raise ValueError("rollout.sampler_weight_quant does not support LoRA adapter sync.")
-            per_tensor_param = quantization.weights(per_tensor_param, global_steps, clean=clean)
         await self.rollout.update_weights(
             per_tensor_param, peft_config=peft_config, base_sync_done=True, global_steps=global_steps
         )

@@ -79,7 +79,6 @@ class SingleTurnAgentLoop(AgentLoopBase):
                 priority=priority,
                 validate=bool(kwargs.get("validate", False)),
                 submit_seq=kwargs.get("submit_seq", None),
-                prompt_global_steps=kwargs.get("global_steps", None),
             )
         if metrics.get("num_preempted") is None:
             metrics["num_preempted"] = output.num_preempted if output.num_preempted is not None else -1

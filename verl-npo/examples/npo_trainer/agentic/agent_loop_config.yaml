@@ -1,0 +1,2 @@
+- name: gigpo_multi_env
+  _target_: agentic.agent_loop.GiGPOMultiEnvAgentLoop

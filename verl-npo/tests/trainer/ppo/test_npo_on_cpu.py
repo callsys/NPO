@@ -38,8 +38,7 @@ def actor_config(loss_agg_mode="token-mean"):
         loss_agg_mode=loss_agg_mode,
         policy_loss=PolicyLossConfig(
             loss_mode="npo",
-            npo_kl_chunk_size=2,
-            rollout_correction=RolloutCorrectionConfig.bypass_npo(),
+            rollout_correction=RolloutCorrectionConfig(bypass_mode=True, loss_type="npo", rollout_is=None, rollout_rs=None),
         ),
     )
 
@@ -155,12 +154,11 @@ def test_variance_matches_independent_partition_value_and_gradient(k, chunk_size
     assert same["npo_rb_var"].abs().max() < 1e-24
 
 
-@pytest.mark.parametrize("mode", ["token-mean", "seq-mean-token-sum"])
-def test_loss_matches_oracle_and_gradient(mode):
+def test_loss_matches_oracle_and_gradient():
     lp, kl, rb, ref_lp, ref_kl, mask, A = loss_inputs()
-    loss, metrics = npo_loss(lp, kl, rb, ref_lp, ref_kl, mask, A, loss_agg_mode=mode)
+    loss, metrics = npo_loss(lp, kl, rb, ref_lp, ref_kl, mask, A)
     h = lp - ref_lp + kl - ref_kl
-    denominator = mask.sum() if mode == "token-mean" else 3
+    denominator = mask.sum()
     oracle = ((-A * h + rb / 2) * mask).sum() / denominator
     torch.testing.assert_close(loss, oracle, atol=1e-12, rtol=1e-12)
     actual = torch.autograd.grad(loss, (lp, kl, rb), retain_graph=True)
@@ -179,8 +177,6 @@ def test_loss_matches_oracle_and_gradient(mode):
     assert metrics["actor/npo_token_feedback_abs_mean"] == pytest.approx(tokens.abs().mean().item())
     assert metrics["actor/npo_token_rb_var_mean"] == pytest.approx(rb.detach()[mask].mean().item())
     assert metrics["actor/npo_advantage_abs_mean"] == pytest.approx(0.8)
-    for name in ("H_mean", "H_squared_mean", "token_H_mean", "token_H_squared_mean"):
-        assert metrics[f"actor/npo_{name}"] == 0
 
 
 def test_policy_equal_to_anchor_gives_the_policy_gradient():
@@ -302,8 +298,8 @@ def test_padding_is_sanitized_before_loss_arithmetic():
     assert all(v == 0 for v in metrics.values())
 
 
-@pytest.mark.parametrize("mode", ["token-mean", "seq-mean-token-sum"])
-def test_loss_and_metrics_are_invariant_to_microbatch_and_data_parallel_split(mode):
+def test_loss_and_metrics_are_invariant_to_microbatch_and_data_parallel_split():
+    mode = "token-mean"
     lp, kl, rb, ref_lp, ref_kl, mask, A = loss_inputs()
     config = actor_config(loss_agg_mode=mode)
     config.global_batch_info.update(dp_size=1, global_batch_size=3, batch_num_tokens=10)
@@ -341,6 +337,7 @@ def test_token_mean_requires_global_tokens_for_data_parallel():
         "missing_anchor",
         "token_advantage",
         "token_average_inside_response",
+        "response_average",
         "nonfinite",
         "importance_weights",
     ],
@@ -361,6 +358,8 @@ def test_loss_rejects_silent_algorithm_changes(bad):
         A[0, 0] = 2
     if bad == "token_average_inside_response":
         kwargs["loss_agg_mode"] = "seq-mean-token-mean"
+    if bad == "response_average":
+        kwargs["loss_agg_mode"] = "seq-mean-token-sum"
     if bad == "nonfinite":
         A[0, 0] = torch.nan
     if bad == "importance_weights":
@@ -599,44 +598,39 @@ def test_shared_normalizer_preserves_full_vocab_offset_with_large_logit_offset(d
     torch.testing.assert_close(torch.autograd.grad(h.sum(), z)[0], expected)
 
 
-@pytest.mark.parametrize("beta,alpha", [(0.99, 0.90), (0.96, 0.0)])
-def test_anchor_update_matches_the_recursion(beta, alpha):
-    from verl.workers.engine_workers import ActorRolloutRefWorker
+@pytest.mark.parametrize("beta,alpha", [(0.99, 0.90), (0.96, 0.90), (0.999, 0.90), (0.99, 0.50), (0.99, 0.99)])
+@pytest.mark.parametrize("anchor_dtype", [torch.float32, torch.bfloat16])
+def test_anchor_update_matches_the_recursion(beta, alpha, anchor_dtype):
+    from verl.trainer.ppo.npo import update_anchor
 
-    update = ActorRolloutRefWorker.update_actor
-    while hasattr(update, "__wrapped__"):
-        update = update.__wrapped__
     torch.manual_seed(31)
-    actor = torch.nn.Linear(5, 3).double()
-    anchor = torch.nn.Linear(5, 3).double()
-    anchor.load_state_dict(actor.state_dict())
-
-    def train_mini_batch(data):
-        with torch.no_grad():
-            for p in actor.parameters():
-                p.add_(torch.randn_like(p) * 0.1)
-
-    policy = {"loss_mode": "npo", "npo_beta": beta, "npo_alpha": alpha, "npo_ema_update_every": 1}
-    worker = SimpleNamespace(
-        config=SimpleNamespace(actor={"policy_loss": policy}),
-        enable_routing_replay=False,
-        actor=SimpleNamespace(engine=SimpleNamespace(module=actor), train_mini_batch=train_mini_batch),
-        ref=SimpleNamespace(engine=SimpleNamespace(module=anchor)),
-    )
-    slow = [p.detach().clone() for p in actor.parameters()]
+    policy = torch.nn.Linear(5, 3).to(torch.bfloat16)
+    anchor = torch.nn.Linear(5, 3).to(anchor_dtype)
+    with torch.no_grad():
+        for p, q in zip(policy.parameters(), anchor.parameters(), strict=True):
+            q.copy_(p.to(anchor_dtype))
+    # FP64 recursion on the FP32 values the update sees.
+    slow_oracle = [p.detach().double().clone() for p in anchor.parameters()]
+    slow = {}
     for _ in range(20):
-        update(worker, None)
-        for i, (theta, phi) in enumerate(zip(actor.parameters(), anchor.parameters(), strict=True)):
-            slow[i] = beta * slow[i] + (1 - beta) * theta.detach()
-            expected = alpha * theta.detach() + (1 - alpha) * slow[i]
-            # With look-ahead the slow average is kept in FP32.
-            torch.testing.assert_close(phi.detach(), expected, atol=1e-5 if alpha else 1e-12, rtol=0)
+        with torch.no_grad():
+            for p in policy.parameters():
+                p.add_((torch.randn(p.shape) * 0.1).to(p.dtype))
+        update_anchor(policy, anchor, slow, beta, alpha)
+        for i, (theta, phi) in enumerate(zip(policy.parameters(), anchor.parameters(), strict=True)):
+            value = theta.detach().float().double()
+            slow_oracle[i] = beta * slow_oracle[i] + (1 - beta) * value
+            expected = alpha * value + (1 - alpha) * slow_oracle[i]
+            # The slow average is kept in FP32; the anchor is stored in its own dtype.
+            tolerance = 1e-5 if anchor_dtype == torch.float32 else 2e-2
+            torch.testing.assert_close(phi.detach().double(), expected, atol=tolerance, rtol=0)
+    assert sorted(slow) == ["bias", "weight"] and all(v.dtype == torch.float32 for v in slow.values())
 
 
 def test_policy_loss_config_validates_the_anchor_settings():
-    config = PolicyLossConfig(loss_mode="npo", npo_beta=0.99, npo_alpha=0.90, npo_ema_update_every=4)
-    assert (config.npo_beta, config.npo_alpha, config.npo_ema_update_every) == (0.99, 0.90, 4)
-    for bad in ({"npo_ema_update_every": 0}, {"npo_beta": 1.0}, {"npo_alpha": 1.0}, {"npo_kl_chunk_size": 0}):
+    config = PolicyLossConfig(loss_mode="npo", npo_beta=0.96, npo_alpha=0.50)
+    assert (config.npo_beta, config.npo_alpha) == (0.96, 0.50)
+    for bad in ({"npo_beta": 1.0}, {"npo_alpha": 1.0}, {"npo_beta": -0.1}, {"npo_alpha": float("nan")}):
         with pytest.raises(ValueError):
             PolicyLossConfig(**bad)
 

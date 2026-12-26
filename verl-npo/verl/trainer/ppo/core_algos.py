@@ -2150,8 +2150,7 @@ def compute_policy_loss_npo(
     npo_ref_kl: torch.Tensor | None = None,
     npo_rb_var: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, dict[str, Any]]:
-    """NPO loss: sum over tokens of -A * h + Var_mu(h) / 2, divided by the number of valid tokens
-    (token-mean, used in the paper) or by the number of responses (seq-mean-token-sum).
+    """NPO loss: sum over tokens of -A * h + Var_mu(h) / 2, divided by the number of valid tokens.
 
     h is the sampler-centred log-ratio of the policy to the anchor on the sampled
     token: log(pi/anchor) + KL(mu||pi) - KL(mu||anchor), evaluated on the sampler's
@@ -2169,8 +2168,8 @@ def compute_policy_loss_npo(
     RolloutCorrectionConfig(**correction)
     if rollout_is_weights is not None:
         raise ValueError("npo does not support additional importance weights.")
-    if loss_agg_mode not in ("token-mean", "seq-mean-token-sum") or config.loss_scale_factor is not None:
-        raise ValueError("npo requires token-mean or seq-mean-token-sum without loss_scale_factor.")
+    if loss_agg_mode != "token-mean" or config.loss_scale_factor is not None:
+        raise ValueError("npo requires loss_agg_mode=token-mean without loss_scale_factor.")
     if npo_kl is None or npo_kl.shape != log_prob.shape:
         raise ValueError("npo requires a per-token KL with the same shape as log_prob.")
     if any(t.shape != log_prob.shape for t in (old_log_prob, advantages, response_mask)):
@@ -2232,11 +2231,7 @@ def compute_policy_loss_npo(
     )
     loss = agg_loss(per_token_loss, valid, loss_agg_mode, **batch_info)
     metrics = {
-        "actor/npo_H_mean": 0.0,
-        "actor/npo_H_squared_mean": 0.0,
         "actor/npo_advantage_abs_mean": response_mean(advantage.abs()).item(),
-        "actor/npo_token_H_mean": 0.0,
-        "actor/npo_token_H_squared_mean": 0.0,
         "actor/npo_token_rb_var_mean": token_mean(rb_var_tokens.detach()).item(),
         "actor/npo_token_feedback_abs_mean": token_mean(feedback_tokens.detach().abs()).item(),
         "actor/npo_B_mean": response_mean(feedback.detach()).item(),
@@ -2631,11 +2626,11 @@ def compute_policy_loss_bypass_mode(
     rollout_is_weights: torch.Tensor | None = None,
     sc_correction: Optional[torch.Tensor] = None,
 ) -> tuple[torch.Tensor, dict[str, Any]]:
-    """Bypass mode policy loss supporting REINFORCE, PPO-clip and practical BPO.
+    """Bypass mode policy loss supporting both REINFORCE and PPO-clip.
 
     This function is the entry point for bypass mode, where old_log_prob = rollout_log_prob.
-    BPO dispatches directly without additional correction. For REINFORCE and PPO-clip,
-    it first computes the configured IS weights and rejection masks.
+    It computes IS weights and rejection masks, then dispatches to either REINFORCE or
+    PPO-clip loss based on the loss_type configuration.
 
     IMPORTANT - Bypass mode semantics:
         In bypass mode, the trainer sets old_log_prob = rollout_log_prob.
@@ -2651,8 +2646,6 @@ def compute_policy_loss_bypass_mode(
             Note: IS weights are NOT applied (clipping handles the ratio)
         - "reinforce": REINFORCE-style policy gradient with IS correction
             L = -E[w * log π(a|s) * A] where w = π_current / π_rollout
-        - "bpo": Complementary-probability weights with smoothing, cap and sign mask.
-            No additional IS, rejection sampling or score-centering correction.
 
     Args:
         old_log_prob: In bypass mode, this is actually rollout_log_prob.
@@ -2669,7 +2662,7 @@ def compute_policy_loss_bypass_mode(
         sc_correction: Score-centering term from the logits processor; only with loss_type="reinforce".
 
     Config options (in config.policy_loss.rollout_correction):
-        loss_type: "ppo_clip" (default), "reinforce" or "bpo"
+        loss_type: "ppo_clip" (default) or "reinforce"
         rollout_is: IS aggregation level ("token", "sequence", or None)
         rollout_is_threshold: Upper threshold for truncating IS weights (default: 2.0)
         rollout_rs: Rejection sampling level (see rollout_corr_helper for supported modes)
@@ -2696,18 +2689,6 @@ def compute_policy_loss_bypass_mode(
 
     # Extract parameters
     loss_type = rollout_corr_config.get("loss_type", "ppo_clip")
-    if loss_type == "bpo":
-        if sc_correction is not None:
-            raise ValueError("BPO cannot be combined with a score-centering correction.")
-        return compute_policy_loss_bpo(
-            old_log_prob,
-            log_prob,
-            advantages,
-            response_mask,
-            loss_agg_mode,
-            config,
-            rollout_is_weights,
-        )
     rollout_is = rollout_corr_config.get("rollout_is", None)
     rollout_is_threshold = rollout_corr_config.get("rollout_is_threshold", 2.0)
     rollout_is_batch_normalize = rollout_corr_config.get("rollout_is_batch_normalize", False)
@@ -2768,7 +2749,7 @@ def compute_policy_loss_bypass_mode(
         )
 
     else:
-        raise ValueError(f"Invalid loss_type: {loss_type}. Must be 'reinforce', 'ppo_clip' or 'bpo'.")
+        raise ValueError(f"Invalid loss_type: {loss_type}. Must be 'reinforce' or 'ppo_clip'.")
 
     # Merge rollout correction metrics
     pg_metrics.update(rollout_metrics)

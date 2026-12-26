@@ -15,31 +15,6 @@
 import torch
 
 
-def compute_logspace_topk_tail_kl(
-    student_head_log_probs: torch.Tensor,
-    student_tail_log_prob: torch.Tensor,
-    teacher_head_log_probs: torch.Tensor,
-    teacher_tail_mass: torch.Tensor,
-) -> torch.Tensor:
-    """KL on a shared head-plus-tail partition, with an accurately computed log tail.
-
-    Unlike subtracting head mass from one, a logsumexp over the actual tail logits
-    preserves arbitrarily small student tails. No epsilon floor changes the objective.
-    The caller supplies a normalized, frozen teacher partition. Accumulate the small
-    head reduction in FP64: these values may subsequently enter a trajectory residual.
-    Zero teacher categories contribute zero, including an empty tail for a full head.
-    """
-    log_p = teacher_head_log_probs.detach().double()
-    p = log_p.exp()
-    positive = p > 0
-    log_ratio = torch.where(positive, log_p, 0.0) - torch.where(positive, student_head_log_probs.double(), 0.0)
-    tail = teacher_tail_mass.detach().double()
-    tail_log_ratio = tail.clamp_min(torch.finfo(torch.float64).tiny).log() - torch.where(
-        tail > 0, student_tail_log_prob.double(), 0.0
-    )
-    return (p * log_ratio).sum(-1) + tail * tail_log_ratio
-
-
 def compute_tail_bucket_kl(
     student_topk_mass: torch.Tensor,
     teacher_topk_mass: torch.Tensor,

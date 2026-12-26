@@ -12,7 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import math
 from dataclasses import is_dataclass
 from typing import Any, Optional
 
@@ -131,13 +130,10 @@ def _validate_bpo_npo_config(config: DictConfig) -> None:
         or actor_rc.get("loss_type") in ("bpo", "npo")
     ):
         return
-    residual = (
-        any(c.get("loss_type") == "npo" for c in (algorithm_rc, actor_rc))
-        or policy_loss.get("loss_mode") == "npo"
-    )
-    expected_type = "npo" if residual else "bpo"
-    if policy_loss.get("loss_mode") not in (("npo",) if residual else ("bpo", "bypass_mode")):
-        raise ValueError(f"The loss_mode must match {expected_type!r} (practical BPO also accepts 'bypass_mode').")
+    npo = any(c.get("loss_type") == "npo" for c in (algorithm_rc, actor_rc)) or policy_loss.get("loss_mode") == "npo"
+    expected_type = "npo" if npo else "bpo"
+    if policy_loss.get("loss_mode") != expected_type:
+        raise ValueError(f"BPO and NPO require policy_loss.loss_mode={expected_type!r}.")
     from verl.trainer.config.algorithm import RolloutCorrectionConfig
 
     corrections = (("algorithm.rollout_correction", algorithm_rc), ("policy_loss.rollout_correction", actor_rc))
@@ -153,7 +149,7 @@ def _validate_bpo_npo_config(config: DictConfig) -> None:
     if rollout.get("name") == "vllm" and rollout.get("logprobs_mode") != "processed_logprobs":
         raise ValueError("BPO and NPO require vLLM rollout.logprobs_mode='processed_logprobs' for the actual sampler.")
 
-    if residual:
+    if npo:
         actor = config.actor_rollout_ref.actor
         if not config.trainer.get("use_v1", True) or actor.get("strategy") not in ("fsdp", "fsdp2"):
             raise ValueError("npo requires the v1 FSDP/FSDP2 trainer.")
@@ -163,11 +159,8 @@ def _validate_bpo_npo_config(config: DictConfig) -> None:
             raise ValueError("npo requires use_fused_kernels=False for the logits hook.")
         if (actor.get("fsdp_config") or {}).get("pad_to_length", False):
             raise ValueError("npo does not support fsdp_config.pad_to_length.")
-        if (
-            actor.get("loss_agg_mode") not in ("token-mean", "seq-mean-token-sum")
-            or actor.get("loss_scale_factor") is not None
-        ):
-            raise ValueError("npo requires token-mean or seq-mean-token-sum without loss_scale_factor.")
+        if actor.get("loss_agg_mode") != "token-mean" or actor.get("loss_scale_factor") is not None:
+            raise ValueError("npo requires loss_agg_mode=token-mean without loss_scale_factor.")
         if actor.get("use_kl_loss", False) or config.algorithm.get("use_kl_in_reward", False):
             raise ValueError("npo includes its own regularizer; disable independent KL penalties.")
         if actor.get("entropy_coeff", 0) != 0:
