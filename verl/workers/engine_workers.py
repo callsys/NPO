@@ -14,6 +14,7 @@
 import asyncio
 import functools
 import logging
+import math
 import os
 from collections.abc import Iterator
 from contextlib import nullcontext
@@ -530,11 +531,10 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
         self.actor: TrainingWorker | None = None
         self.ref: TrainingWorker | None = None
         self.rollout: BaseRollout = None
-        assert self.role in ["actor", "rollout", "ref", "actor_rollout", "actor_rollout_ref", "actor_ref"]
-        self._is_actor = self.role in ["actor", "actor_rollout", "actor_rollout_ref", "actor_ref"]
+        assert self.role in ["actor", "rollout", "ref", "actor_rollout", "actor_rollout_ref"]
+        self._is_actor = self.role in ["actor", "actor_rollout", "actor_rollout_ref"]
         self._is_rollout = self.role in ["rollout", "actor_rollout", "actor_rollout_ref"]
-        self._is_ref = self.role in ["ref", "actor_rollout_ref", "actor_ref"]
-        # NPO: the reference model is the anchor, updated from the actor after every optimizer step
+        self._is_ref = self.role in ["ref", "actor_rollout_ref"]
         self._npo = (config.actor.get("policy_loss") or {}).get("loss_mode") == "npo" if self._is_actor else False
 
         if self._is_actor:
@@ -617,11 +617,6 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
                 )
                 self.config.ref.use_dynamic_bsz = self.config.ref.pop("log_prob_use_dynamic_bsz", True)
                 self.config.ref.ppo_max_token_len_per_gpu = self.config.ref.pop("log_prob_max_token_len_per_gpu", None)
-                if self._npo:
-                    # The anchor is written after every optimizer step: FP32 weights (a step of the
-                    # slow average is below BF16 resolution), kept on the device.
-                    self.config.ref.fsdp_config.model_dtype = "fp32"
-                    self.config.ref.fsdp_config.forward_only = False
             ref_config: ActorConfig = omega_conf_to_dataclass(self.config.ref)
 
             # The ref model does not need to enable MTP; force it to false.
@@ -662,9 +657,6 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
 
             self.ref = self.ref_worker_cls(config=ref_training_config)
             self.ref.reset()
-            if self._npo:
-                self.ref.set_loss_fn(npo.npo_ppo_loss)
-                self._npo_slow = {}
             self.set_dispatch_collect(mesh_name="ref", **self.ref.get_dispatch_collect())
 
         # 2. build actor model
@@ -732,22 +724,18 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
             self.actor.reset()
             if self._npo:
                 npo.validate_no_dropout(self.actor.engine.module)
-                # move the anchor after every optimizer step
+                # Keep the FP32 slow average m on CPU; update it after every finite optimizer step.
+                self._npo_slow = npo.init_slow_average(self.actor.engine.module)
                 engine, policy_loss = self.actor.engine, self.config.actor.policy_loss
                 optimizer_step = engine.optimizer_step
 
-                def step_and_update_anchor():
+                def step_and_update_slow_average():
                     grad_norm = optimizer_step()
-                    npo.update_anchor(
-                        engine.module,
-                        self.ref.engine.module,
-                        self._npo_slow,
-                        policy_loss.npo_beta,
-                        policy_loss.npo_alpha,
-                    )
+                    if math.isfinite(grad_norm):
+                        npo.update_slow_average(engine.module, self._npo_slow, policy_loss.npo_beta)
                     return grad_norm
 
-                engine.optimizer_step = step_and_update_anchor
+                engine.optimizer_step = step_and_update_slow_average
             prepare_batch_fn = get_ppo_batch_prepare_fn(actor_config)
             if prepare_batch_fn is None:
                 self.actor.set_loss_fn(self.loss_fn)
@@ -836,7 +824,14 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
     @DistProfiler.annotate(color="blue", role="actor_compute_log_prob")
     @_with_routing_replay_flag(enabled=True)
     def compute_log_prob(self, data: TensorDict) -> TensorDict:
-        output = self.actor.infer_batch(data)
+        if self._npo and tu.get(data, key="npo_capture", default=False):
+            alpha = self.config.actor.policy_loss.npo_alpha
+            with self.actor.engine.eval_mode():
+                with npo.anchor_weights(self.actor.engine.module, self._npo_slow, alpha):
+                    tu.assign_non_tensor(data, disable_auto_offload=True)
+                    output = self.actor.infer_batch(data)
+        else:
+            output = self.actor.infer_batch(data)
 
         return output.cpu() if output is not None else None
 
@@ -860,9 +855,12 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
             self._general_nll = GeneralNLLEvaluator(
                 getattr(processor, "tokenizer", processor), corpus_file, docs_per_domain, max_tokens
             )
+        autocast_dtype = getattr(self.actor.engine, "_autocast_dtype", torch.bfloat16)
         with self.actor.engine.eval_mode():
             set_ulysses_sequence_parallel_group(None)  # plain forwards of whole documents
-            return self._general_nll.evaluate(self.actor.engine.module, device=get_device_id())
+            return self._general_nll.evaluate(
+                self.actor.engine.module, device=get_device_id(), autocast_dtype=autocast_dtype
+            )
 
     @register(dispatch_mode=Dispatch.ONE_TO_ALL)
     def load_checkpoint(self, local_path, hdfs_path=None, del_local_after_load=False):

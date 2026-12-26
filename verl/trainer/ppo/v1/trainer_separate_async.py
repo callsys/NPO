@@ -106,9 +106,7 @@ class PPOTrainerSeparateAsync(PPOTrainer):
         # Replace ActorRolloutRefWorker with DetachActorWorker to get CPU save/restore
         # capability needed for Decoupled PPO when parameter_sync_step > 1.
         # The base class uses a pure Actor role when hybrid replicas are disabled.
-        if Role.ActorRef in self.role_worker_mapping:
-            self.role_worker_mapping[Role.ActorRef] = ray.remote(DetachActorWorker)
-        elif Role.Actor in self.role_worker_mapping:
+        if Role.Actor in self.role_worker_mapping:
             self.role_worker_mapping[Role.Actor] = ray.remote(DetachActorWorker)
             if Role.RefPolicy in self.role_worker_mapping:
                 self.role_worker_mapping[Role.RefPolicy] = ray.remote(DetachActorWorker)

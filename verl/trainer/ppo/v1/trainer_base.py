@@ -240,12 +240,13 @@ class PPOTrainer(ABC):
         lora_rank = self.config.actor_rollout_ref.model.get("lora", {}).get("rank", 0)
         if lora_rank <= 0:
             lora_rank = self.config.actor_rollout_ref.model.get("lora_rank", 0)
-        self.ref_in_actor = lora_rank > 0 or self.config.actor_rollout_ref.model.get("lora_adapter_path") is not None
+        is_npo = ((self.config.actor_rollout_ref.get("actor") or {}).get("policy_loss") or {}).get("loss_mode") == "npo"
+        self.ref_in_actor = (
+            lora_rank > 0 or self.config.actor_rollout_ref.model.get("lora_adapter_path") is not None or is_npo
+        )
 
         # 1. define actor and rollout class
-        if Role.ActorRef in self.role_worker_mapping:
-            actor_role = Role.ActorRef
-        elif Role.Actor in self.role_worker_mapping:
+        if Role.Actor in self.role_worker_mapping:
             actor_role = Role.Actor
         elif Role.ActorRolloutRef in self.role_worker_mapping:
             actor_role = Role.ActorRolloutRef
@@ -975,12 +976,11 @@ class PPOTrainer(ABC):
         lora_rank = config.actor_rollout_ref.model.get("lora", {}).get("rank", 0)
         if lora_rank <= 0:
             lora_rank = config.actor_rollout_ref.model.get("lora_rank", 0)
-        ref_in_actor = lora_rank > 0 or config.actor_rollout_ref.model.get("lora_adapter_path") is not None
+        is_npo = ((config.actor_rollout_ref.get("actor") or {}).get("policy_loss") or {}).get("loss_mode") == "npo"
+        ref_in_actor = lora_rank > 0 or config.actor_rollout_ref.model.get("lora_adapter_path") is not None or is_npo
 
-        npo = (config.actor_rollout_ref.actor.get("policy_loss") or {}).get("loss_mode") == "npo"
         if not getattr(self, "_enable_hybrid_replicas", True):
-            # NPO moves its anchor from the policy after every optimizer step: both live in one worker
-            role = Role.ActorRef if npo else Role.Actor
+            role = Role.Actor
         else:
             role = Role.ActorRolloutRef if need_reference_policy(config) and not ref_in_actor else Role.ActorRollout
         self.role_worker_mapping[role] = ray.remote(ActorRolloutRefWorker)
@@ -1929,12 +1929,12 @@ class PPOTrainer(ABC):
             "compute_loss": False,
             "temperature": self.config.actor_rollout_ref.rollout.temperature,
         }
-        if self.ref_in_actor:
-            metadata["no_lora_adapter"] = True
         npo = self.config.actor_rollout_ref.actor.policy_loss.get("loss_mode") == "npo"
         if npo:
-            # the reference is NPO's anchor: its forward also records the other anchor terms of the loss
+            # NPO evaluates its anchor on the actor engine via weight swap, recording all anchor terms
             metadata.update(npo=True, npo_capture=True)
+        elif self.ref_in_actor:
+            metadata["no_lora_adapter"] = True
         ref_wg = self.actor_rollout_wg if self.ref_in_actor else self.ref_policy_wg
         ref_mesh = "actor" if self.ref_in_actor else "ref"
         with closing(

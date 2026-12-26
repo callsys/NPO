@@ -22,7 +22,7 @@ from tensordict import TensorDict
 
 from verl.trainer.ppo import npo
 from verl.trainer.ppo.utils import Role, need_reference_policy
-from verl.trainer.utils.config import _validate_npo_config
+from verl.trainer.utils.config import _validate_general_nll_config, _validate_npo_config
 from verl.utils.general_nll import GeneralNLLEvaluator
 from verl.utils.tensor import tensordict_utils as tu
 from verl.workers.config.actor import PolicyLossConfig
@@ -121,25 +121,32 @@ def test_full_and_complete_heads_have_no_tail():
         npo.partition_statistics(logits, ids, log_mu + 0.1, ids[:, 0])
 
 
-def test_anchor_update_follows_the_recursion_and_keeps_fp32_state():
+def test_anchor_swap_follows_the_recursion_and_restores_policy():
     torch.manual_seed(3)
     policy = torch.nn.Linear(3, 2).to(torch.bfloat16)
-    anchor = torch.nn.Linear(3, 2)
-    anchor.load_state_dict({k: v.float() for k, v in policy.state_dict().items()})
-    beta, alpha, slow = 0.9, 0.7, {}
-    m = {k: v.detach().clone() for k, v in anchor.named_parameters()}
+    beta, alpha = 0.9, 0.7
+    slow = npo.init_slow_average(policy)
+    m = {k: v.detach().float().clone() for k, v in policy.named_parameters()}
     for _ in range(5):
         with torch.no_grad():
             for p in policy.parameters():
                 p.add_(torch.randn_like(p) * 0.1)
-        npo.update_anchor(policy, anchor, slow, beta, alpha)
-        for name, theta in policy.named_parameters():
-            m[name] = beta * m[name] + (1 - beta) * theta.detach().float()
-            expected = alpha * theta.detach().float() + (1 - alpha) * m[name]
-            torch.testing.assert_close(dict(anchor.named_parameters())[name].data, expected, atol=1e-6, rtol=1e-6)
-    assert all(value.dtype == torch.float32 for value in slow.values())
-    with pytest.raises(ValueError, match="same names and shapes"):
-        npo.update_anchor(policy, torch.nn.Linear(3, 3), {}, beta, alpha)
+        npo.update_slow_average(policy, slow, beta)
+        before = {k: v.detach().clone() for k, v in policy.named_parameters()}
+        with npo.anchor_weights(policy, slow, alpha):
+            for name, param in policy.named_parameters():
+                m[name] = beta * m[name] + (1 - beta) * before[name].float()
+                expected = (alpha * before[name].float() + (1 - alpha) * m[name]).to(torch.bfloat16)
+                torch.testing.assert_close(param.data, expected, atol=0, rtol=0)
+        for name, param in policy.named_parameters():
+            assert torch.equal(param.data, before[name])
+    assert all(value.dtype == torch.float32 and value.device.type == "cpu" for value in slow.values())
+    # Exceptions inside the context still restore theta.
+    before = {k: v.detach().clone() for k, v in policy.named_parameters()}
+    with pytest.raises(RuntimeError, match="boom"), npo.anchor_weights(policy, slow, alpha):
+        raise RuntimeError("boom")
+    for name, param in policy.named_parameters():
+        assert torch.equal(param.data, before[name])
     with pytest.raises(ValueError, match="zero dropout"):
         npo.validate_no_dropout(torch.nn.Sequential(torch.nn.Dropout(0.1)))
     npo.validate_no_dropout(torch.nn.Sequential(torch.nn.Dropout(0.0), torch.nn.Linear(2, 2)))
@@ -280,8 +287,8 @@ def test_config_validation_names_the_unmet_requirements():
 
 
 @pytest.mark.parametrize("loss_mode,use_kl_loss", [("npo", False), ("vanilla", False), ("vanilla", True)])
-def test_only_npo_puts_the_reference_model_into_the_actor_worker(loss_mode, use_kl_loss):
-    """Without hybrid replicas (separate_async): NPO has one worker for policy and anchor."""
+def test_npo_uses_actor_worker_without_separate_ref_model(loss_mode, use_kl_loss):
+    """NPO evaluates its anchor via weight swap on the actor worker: no RefPolicy worker is created."""
     from pathlib import Path
 
     from hydra import compose, initialize_config_dir
@@ -302,10 +309,36 @@ def test_only_npo_puts_the_reference_model_into_the_actor_worker(loss_mode, use_
     trainer = SimpleNamespace(config=config, _enable_hybrid_replicas=False)
     with patch("verl.trainer.ppo.v1.trainer_base.ResourcePoolManager"), patch("verl.trainer.ppo.v1.trainer_base.ray"):
         PPOTrainer._init_resource_pool_mgr(trainer)
-    assert str(Role.ActorRef) == "actor_ref" and Role.from_string("actor_ref") is Role.ActorRef
-    assert (Role.ActorRef in trainer.role_worker_mapping) == (loss_mode == "npo")
-    assert (Role.Actor in trainer.role_worker_mapping) == (loss_mode != "npo")
+    assert Role.Actor in trainer.role_worker_mapping
     assert (Role.RefPolicy in trainer.role_worker_mapping) == use_kl_loss
+
+
+def test_general_nll_config_validation():
+    _validate_general_nll_config(
+        _config(**{"trainer.general_nll.enable": True, "trainer.general_nll.corpus_file": "/tmp/c.py"})
+    )
+    with pytest.raises(ValueError, match="corpus_file"):
+        _validate_general_nll_config(_config(**{"trainer.general_nll.enable": True}))
+    with pytest.raises(ValueError, match="strategy"):
+        _validate_general_nll_config(
+            _config(
+                **{
+                    "trainer.general_nll.enable": True,
+                    "trainer.general_nll.corpus_file": "/tmp/c.py",
+                    "actor_rollout_ref.actor.strategy": "megatron",
+                }
+            )
+        )
+    with pytest.raises(ValueError, match="use_v1"):
+        _validate_general_nll_config(
+            _config(
+                **{
+                    "trainer.general_nll.enable": True,
+                    "trainer.general_nll.corpus_file": "/tmp/c.py",
+                    "trainer.use_v1": False,
+                }
+            )
+        )
 
 
 class _TinyLM(torch.nn.Module):

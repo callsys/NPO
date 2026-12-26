@@ -26,7 +26,9 @@ $$
 - The KL terms and the variance are evaluated on the sampler's top-$k$ tokens plus one bucket for the
   rest of the vocabulary (`rollout.topk_log_probs`, as for [score centering](score_centering.md)).
 
-The anchor is a second copy of the model. After every optimizer step of the policy $\theta$:
+The anchor $\pi_\phi$ is computed from a slow FP32 average $m$ of the policy shards (kept on CPU)
+and evaluated through the actor's own forward pass by temporarily swapping its weights. After every
+finite optimizer step of the policy $\theta$:
 
 $$
 m \leftarrow \beta\,m + (1-\beta)\,\theta, \qquad \phi \leftarrow \alpha\,\theta + (1-\alpha)\,m .
@@ -63,9 +65,9 @@ NPO needs no importance weights, no clipping range and no recomputation of old l
 
 ### Cost
 
-The anchor is held next to the policy in the trainer workers, in FP32 (an update of the slow average
-is below BF16 resolution), together with the FP32 slow average: about three times the parameter
-memory of a BF16 policy. Each batch takes one extra no-grad forward of the anchor.
+No second model is instantiated on GPU. Each trainer rank holds only its FSDP shard of the FP32 slow
+average $m$ on CPU (an update of $m$ is below BF16 resolution), and temporarily swaps the actor's
+local shards to $\phi$ during the anchor's no-grad forward before restoring $\theta$.
 
 ### Metrics
 

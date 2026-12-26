@@ -19,8 +19,10 @@ Per response token, with sampler ``mu``, policy ``pi`` and anchor ``phi``:
     loss = -A * h + Var_{v ~ mu}[log(pi / phi)(v)] / 2            (mean over response tokens)
 
 The KL terms and the variance are taken on the sampler's recorded partition of the vocabulary: its
-top-k tokens (``rollout.topk_log_probs``) plus one bucket for the rest. The anchor is a second copy
-of the model, moved after every optimizer step of the policy ``theta``:
+top-k tokens (``rollout.topk_log_probs``) plus one bucket for the rest. A slow FP32 average ``m``
+of the local parameter shards is kept on CPU and updated after every finite optimizer step of
+``theta``; before each batch's anchor forward, the actor's weights are temporarily swapped to the
+Nesterov lookahead anchor ``phi`` so policy and anchor run through the exact same forward path:
 
     m   <- beta * m + (1 - beta) * theta
     phi <- alpha * theta + (1 - alpha) * m
@@ -29,6 +31,7 @@ Select it with ``actor_rollout_ref.actor.policy_loss.loss_mode=npo``; see docs/a
 """
 
 import math
+from contextlib import contextmanager
 
 import torch
 from tensordict import TensorDict
@@ -45,29 +48,52 @@ from verl.workers.engine.fsdp.utils.ulysses import get_ulysses_sequence_parallel
 CHUNK_SIZE = 256
 
 
-@torch.no_grad()
-def update_anchor(policy: torch.nn.Module, anchor: torch.nn.Module, slow: dict, beta: float, alpha: float) -> None:
-    """Move the anchor after an optimizer step of the policy.
+def _local_shard(param: torch.nn.Parameter) -> torch.Tensor:
+    """Local tensor backing ``param`` (the rank's shard for DTensor/FSDP2, or ``param.data``)."""
+    data = param.data
+    return getattr(data, "_local_tensor", data)
 
-    Args:
-        policy: The trained module (theta).
-        anchor: The anchor module (phi), with the parameters of ``policy``; written in place.
-        slow: State of the slow average m, name -> FP32 tensor. Empty on the first call, when m
-            starts at the anchor's parameters (the initial policy).
-        beta: Decay of the slow average.
-        alpha: Weight of the policy in the anchor.
-    """
-    theta = dict(policy.named_parameters())
-    phis = dict(anchor.named_parameters())
-    if theta.keys() != phis.keys() or any(theta[name].shape != phi.shape for name, phi in phis.items()):
-        raise ValueError("The NPO anchor must have the parameters of the policy, with the same names and shapes.")
-    for name, phi in phis.items():
-        value = theta[name].data.to(device=phi.device, dtype=torch.float32)
+
+@torch.no_grad()
+def init_slow_average(policy: torch.nn.Module) -> dict[str, torch.Tensor]:
+    """Snapshot the initial policy shards into CPU FP32 as ``m_0 = theta_0``."""
+    return {
+        name: _local_shard(param).detach().to(device="cpu", dtype=torch.float32, copy=True)
+        for name, param in policy.named_parameters()
+    }
+
+
+@torch.no_grad()
+def update_slow_average(policy: torch.nn.Module, slow: dict[str, torch.Tensor], beta: float) -> None:
+    """Advance the CPU FP32 slow average ``m <- beta * m + (1 - beta) * theta`` after an optimizer step."""
+    for name, param in policy.named_parameters():
+        theta = _local_shard(param).detach().to(device="cpu", dtype=torch.float32)
         if name not in slow:
-            slow[name] = phi.data.detach().float().clone()
-        m = slow[name] = slow[name].to(device=phi.device)
-        m.mul_(beta).add_(value, alpha=1.0 - beta)
-        phi.data.copy_(m.mul(1.0 - alpha).add(value, alpha=alpha).to(dtype=phi.dtype))
+            slow[name] = theta.clone()
+        slow[name].mul_(beta).add_(theta, alpha=1.0 - beta)
+
+
+@contextmanager
+def anchor_weights(policy: torch.nn.Module, slow: dict[str, torch.Tensor], alpha: float):
+    """Temporarily replace ``policy``'s local shards with ``phi = alpha * theta + (1 - alpha) * m``."""
+    saved: dict[str, torch.Tensor] = {}
+    try:
+        with torch.no_grad():
+            for name, param in policy.named_parameters():
+                if name not in slow:
+                    continue
+                local = _local_shard(param)
+                saved[name] = local.detach().to(device="cpu", copy=True)
+                theta_fp32 = saved[name].to(dtype=torch.float32)
+                phi = slow[name].mul(1.0 - alpha).add(theta_fp32, alpha=alpha)
+                local.copy_(phi.to(device=local.device, dtype=local.dtype))
+        yield
+    finally:
+        with torch.no_grad():
+            for name, param in policy.named_parameters():
+                if name in saved:
+                    local = _local_shard(param)
+                    local.copy_(saved[name].to(device=local.device, dtype=local.dtype))
 
 
 def validate_no_dropout(module: torch.nn.Module) -> None:

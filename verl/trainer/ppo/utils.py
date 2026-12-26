@@ -42,7 +42,6 @@ class Role(Enum):
     ActorRolloutRef = 6
     Env = 7
     TeacherModel = 8
-    ActorRef = 9
 
     def __str__(self):
         return self._get_role_string()
@@ -57,7 +56,6 @@ class Role(Enum):
             Role.RewardModel: "rm",
             Role.ActorRolloutRef: "actor_rollout_ref",
             Role.TeacherModel: "teacher",
-            Role.ActorRef: "actor_ref",
         }
         return role_mapping.get(self, self.name.lower())
 
@@ -71,7 +69,6 @@ class Role(Enum):
             "ref": cls.RefPolicy,
             "rm": cls.RewardModel,
             "actor_rollout_ref": cls.ActorRolloutRef,
-            "actor_ref": cls.ActorRef,
         }
         role = string_mapping.get(name.lower())
         if role is None:
@@ -84,7 +81,7 @@ def need_reference_policy(
 ) -> bool:
     """Given the config, do we need ref policy."""
     actor = config.actor_rollout_ref.actor
-    # NPO keeps its anchor in the reference worker
+    # NPO evaluates its anchor through the reference-policy hook inside the actor worker
     npo = (actor.get("policy_loss") or {}).get("loss_mode") == "npo"
     return config.algorithm.get("use_kl_in_reward", False) or actor.use_kl_loss or npo
 

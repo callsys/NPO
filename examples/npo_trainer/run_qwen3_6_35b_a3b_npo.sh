@@ -193,6 +193,7 @@ ACTOR=(
     actor_rollout_ref.actor.fsdp_config.ulysses_sequence_parallel_size=${ACTOR_SP}
     actor_rollout_ref.ref.fsdp_config.fsdp_size=-1
     actor_rollout_ref.ref.fsdp_config.param_offload=False
+    actor_rollout_ref.ref.fsdp_config.ulysses_sequence_parallel_size=${ACTOR_SP}
 )
 
 ROLLOUT=(

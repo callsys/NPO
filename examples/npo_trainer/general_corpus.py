@@ -161,12 +161,19 @@ def build_corpus(tokenizer, docs_per_domain: int = 80, max_tokens: int = 512) ->
         asst_txt = (msgs[1].get("content") or "").strip()
         if len(asst_txt) < 150 or _MATH_FILTER.search(user_txt) or _MATH_FILTER.search(asst_txt[:400]):
             continue
-        prompt_ids = tokenizer.apply_chat_template(
-            [{"role": "user", "content": user_txt}],
-            add_generation_prompt=True,
-            enable_thinking=False,
-            tokenize=True,
-        )
+        try:
+            prompt_ids = tokenizer.apply_chat_template(
+                [{"role": "user", "content": user_txt}],
+                add_generation_prompt=True,
+                enable_thinking=False,
+                tokenize=True,
+            )
+        except TypeError:
+            prompt_ids = tokenizer.apply_chat_template(
+                [{"role": "user", "content": user_txt}],
+                add_generation_prompt=True,
+                tokenize=True,
+            )
         prompt_ids = (
             prompt_ids["input_ids"] if isinstance(prompt_ids, dict) or hasattr(prompt_ids, "keys") else list(prompt_ids)
         )

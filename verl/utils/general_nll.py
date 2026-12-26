@@ -67,7 +67,9 @@ class GeneralNLLEvaluator:
         self.baseline = None
 
     @torch.no_grad()
-    def evaluate(self, module: torch.nn.Module, device) -> dict[str, float]:
+    def evaluate(
+        self, module: torch.nn.Module, device, autocast_dtype: torch.dtype = torch.bfloat16
+    ) -> dict[str, float]:
         """Return the metrics above for the current weights of ``module``."""
         was_training = module.training
         module.eval()
@@ -91,7 +93,8 @@ class GeneralNLLEvaluator:
                 for row, doc in enumerate(docs):
                     input_ids[row, : lengths[row]] = torch.tensor(doc["input_ids"], dtype=torch.long, device=device)
                     attention_mask[row, : lengths[row]] = 1
-                with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=device.type == "cuda"):
+                use_autocast = device.type == "cuda" and autocast_dtype != torch.float32
+                with torch.autocast(device_type=device.type, dtype=autocast_dtype, enabled=use_autocast):
                     logits = module(input_ids=input_ids, attention_mask=attention_mask, use_cache=False).logits
                 for row, (index, doc, length) in enumerate(zip(indices, docs, lengths, strict=True)):
                     first = max(int(doc.get("loss_start", 1)), 1)

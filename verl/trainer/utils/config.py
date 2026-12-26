@@ -153,6 +153,21 @@ def _validate_npo_config(config: DictConfig) -> None:
         raise ValueError("policy_loss.loss_mode='npo' requires: " + "; ".join(failed))
 
 
+def _validate_general_nll_config(config: DictConfig) -> None:
+    general_nll = config.trainer.get("general_nll") or {}
+    if not general_nll.get("enable", False):
+        return
+    if not config.trainer.get("use_v1", True):
+        raise ValueError("trainer.general_nll.enable=True requires trainer.use_v1=True.")
+    strategy = config.actor_rollout_ref.actor.get("strategy")
+    if strategy not in ("fsdp", "fsdp2"):
+        raise ValueError(
+            f"trainer.general_nll.enable=True requires actor.strategy in ('fsdp', 'fsdp2'), got {strategy!r}."
+        )
+    if not general_nll.get("corpus_file"):
+        raise ValueError("trainer.general_nll.enable=True requires trainer.general_nll.corpus_file to be set.")
+
+
 def validate_config(
     config: DictConfig,
     use_reference_policy: bool,
@@ -207,6 +222,7 @@ def validate_config(
     _validate_score_centering_config(config)
     _validate_triage_config(config)
     _validate_npo_config(config)
+    _validate_general_nll_config(config)
 
     if not config.actor_rollout_ref.actor.use_dynamic_bsz:
         if use_reference_policy:
