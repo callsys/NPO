@@ -120,7 +120,8 @@ sends the result in the training dtype, so the sampler differs from the trainer'
 the FP4 copy of the policy; `val-aux/general_nll` is measured on the trainer's own weights.
 
 `METHOD` selects the algorithm; model, data, batch (16 prompts × 8 responses per optimizer step),
-optimizer, advantage (group-centred) and hardware layout are shared:
+optimizer, advantage (group-centred), length (3,200 optimizer steps, validated every 160) and hardware
+layout are shared:
 
 | `METHOD` | Algorithm |
 | --- | --- |
