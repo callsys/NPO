@@ -804,7 +804,9 @@ class PPOTrainer(ABC):
         ref_in_actor = lora_rank > 0 or config.actor_rollout_ref.model.get("lora_adapter_path") is not None
 
         if not getattr(self, "_enable_hybrid_replicas", True):
-            role = Role.ActorRef if need_reference_policy(config) and not ref_in_actor else Role.Actor
+            # NPO updates its anchor from the policy after every optimizer step: both live in one worker.
+            npo = (config.actor_rollout_ref.actor.get("policy_loss") or {}).get("loss_mode") == "npo"
+            role = Role.ActorRef if npo else Role.Actor
         else:
             role = Role.ActorRolloutRef if need_reference_policy(config) and not ref_in_actor else Role.ActorRollout
         self.role_worker_mapping[role] = ray.remote(ActorRolloutRefWorker)

@@ -627,10 +627,30 @@ def test_anchor_update_matches_the_recursion(beta, alpha, anchor_dtype):
     assert sorted(slow) == ["bias", "weight"] and all(v.dtype == torch.float32 for v in slow.values())
 
 
+@pytest.mark.parametrize("anchor", [torch.nn.Linear(5, 4), torch.nn.Linear(5, 3, bias=False), torch.nn.Linear(1, 3)])
+def test_anchor_update_requires_the_parameters_of_the_policy(anchor):
+    from verl.trainer.ppo.npo import update_anchor
+
+    policy = torch.nn.Linear(5, 3)
+    before = [p.detach().clone() for p in anchor.parameters()]
+    slow = {}
+    with pytest.raises(ValueError, match="same names and shapes"):
+        update_anchor(policy, anchor, slow, 0.99, 0.9)
+    # Nothing was changed before the check failed, not even a broadcastable weight.
+    assert not slow and all(torch.equal(a, b) for a, b in zip(before, anchor.parameters(), strict=True))
+
+
 def test_policy_loss_config_validates_the_anchor_settings():
     config = PolicyLossConfig(loss_mode="npo", npo_beta=0.96, npo_alpha=0.50)
     assert (config.npo_beta, config.npo_alpha) == (0.96, 0.50)
-    for bad in ({"npo_beta": 1.0}, {"npo_alpha": 1.0}, {"npo_beta": -0.1}, {"npo_alpha": float("nan")}):
+    for bad in (
+        {"npo_beta": 1.0},
+        {"npo_alpha": 1.0},
+        {"npo_beta": -0.1},
+        {"npo_alpha": float("nan")},
+        {"npo_beta": 0.0},
+        {"npo_alpha": 0.0},
+    ):
         with pytest.raises(ValueError):
             PolicyLossConfig(**bad)
 

@@ -22,12 +22,6 @@ uv pip install --python .venv/bin/python --override dependency-overrides.txt \
 uv pip install --python .venv/bin/python --no-deps \
  'https://github.com/verl-project/verl-wheelhouse/releases/download/flash-attention-v2.8.3-py3.12-torch2.11.0/flash_attn-2.8.3-cp312-cp312-linux_x86_64.whl#sha256=578253f946f93be01b31c89f02d6ab8d7d9d52c3d6130e9fef4ade1d8b750b4c'
 uv pip install --python .venv/bin/python --no-deps -e .
-if [[ "${TASK:-}" == agentic-async ]]; then
-  uv pip install --python .venv/bin/python --override dependency-overrides.txt \
-    'alfworld>=0.4.0' 'thefuzz>=0.20.0'
-fi
-if [[ ! -x tools/azcopy ]]; then
- curl -fsSL --retry 8 --retry-all-errors https://aka.ms/downloadazcopy-v10-linux -o tools/azcopy.tar.gz
- tar -xzf tools/azcopy.tar.gz -C tools
- for binary in tools/azcopy_linux_amd64_*/azcopy; do install -m 755 "$binary" tools/azcopy; done
-fi
+# The ALFWorld and WebShop environments of the agentic task.
+uv pip install --python .venv/bin/python --override dependency-overrides.txt \
+  'alfworld>=0.4.0' 'thefuzz>=0.20.0'

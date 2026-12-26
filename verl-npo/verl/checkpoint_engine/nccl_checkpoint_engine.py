@@ -149,7 +149,7 @@ class NCCLCheckpointEngine(CheckpointEngine):
         rebuild_group: bool = False,
         is_master: bool = False,
         rollout_dtype: torch.dtype = torch.bfloat16,
-        multi_sender: bool = False,
+        multi_sender: bool = True,
     ) -> None:
         self.bucket_size = bucket_size
         self.group_name = group_name
@@ -418,10 +418,6 @@ class NCCLCheckpointEngine(CheckpointEngine):
                     socket=self.socket,
                     topic=self.topic,
                 )
-                # Keep multi-sender relays in strict lockstep: enqueue broadcast before any
-                # subsequent copy or FSDP2 all-gather on default_pg to prevent cross-PG deadlock.
-                if not pipelined:
-                    await broadcast_op.wait_for_complete()
 
                 # swap send_buf and recv_buf
                 send_buf, recv_buf = recv_buf, send_buf
@@ -439,6 +435,10 @@ class NCCLCheckpointEngine(CheckpointEngine):
                 with cp.cuda.ExternalStream(torch.cuda.current_stream().cuda_stream):
                     send_buf[offset : offset + tensor_meta.chunk_size] = cp.asarray(chunk)
             offset += tensor_meta.chunk_size
+
+            # keep the relays in step: no-op once the bucket's broadcast has already been drained
+            if not pipelined and broadcast_op is not None:
+                await broadcast_op.wait_for_complete()
 
         # broadcast last bucket
         torch.cuda.synchronize()

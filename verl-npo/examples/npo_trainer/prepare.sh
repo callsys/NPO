@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
 # Prepare the model, the task data and the general-text corpus of an experiment.
 #
-#   source <settings file>            # e.g. experiments/countdown_35b/npo/settings.env
-#   bash examples/npo_trainer/prepare.sh
+#   MODEL_PATH=... DATA_DIR=... bash examples/npo_trainer/prepare.sh <settings file>
+#   e.g. <settings file> = experiments/countdown_35b/npo/settings.env
 #
-# Writes $MODEL_PATH (the pinned Hugging Face snapshot) and $DATA_DIR/{train,eval}.parquet. Run it
-# once on a file system that every node can read, or once on every node.
+# Writes $MODEL_PATH (the pinned Hugging Face snapshot) and $DATA_DIR/{train,eval}.parquet, on a file
+# system that every node of the cluster can read. The general-text corpus goes to the Hugging Face
+# cache (HF_HOME), which the trainer nodes must share as well.
 set -euo pipefail
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd -- "$here/../.." && pwd)"
+settings=$(realpath -- "${1:?usage: prepare.sh <settings file>}")
 cd "$repo"
 export PYTHONPATH="$here:$repo${PYTHONPATH:+:$PYTHONPATH}"
+source "$here/clear_settings.sh"
+set -a
+source "$settings"
+set +a
 MODEL_PATH=${MODEL_PATH:?}
 DATA_DIR=${DATA_DIR:?}
 mkdir -p "$MODEL_PATH" "$DATA_DIR"

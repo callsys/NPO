@@ -36,21 +36,24 @@ scripts. The logs therefore mention things that no longer exist:
 - a default that every run overrode: `loss_agg_mode=prompt-mean` appears first in the override lists of the
   logs and is replaced by `token-mean` later in the same list;
 - `trainer.online_ood_nll.*` (now `trainer.general_nll.*`), and its metrics other than `val/ood_nll_raw`,
-  `val/ood_ppl_raw` and `val/ood_delta_nll`; the metrics `actor/npo_H_*`, which were always 0;
+  `val/ood_ppl_raw`, `val/ood_delta_nll`, `val/ood_num_domains` and `val/ood_num_tokens`; the metrics
+  `actor/npo_H_*`, which were always 0;
 - the scripts `train_algo.sh`, `train_async.sh`, `train_agentic_async.sh` (now
   `examples/npo_trainer/train.sh`), the job wrapper (`batch-node.sh`, `cluster.py`, `integrations/azure`),
   its checkpoint upload and resume messages, and the job variables that controlled it.
 
 `python3 tools/show_config.py experiments/<group>/<method>` prints the configuration this repository starts
-for a run. Apart from the items above, output locations, and checkpoint saving (off by default now), it is
-the configuration recorded in the run's logs.
+for a run. Apart from the items above, output locations, and checkpoint saving (16 archived runs saved
+every 5 cycles; no run does now), it is the configuration recorded in the run's logs. `README.md`,
+section 4.4, lists what differs in the execution of a new run.
 
 ## From settings to training command
 
 1. `verl-npo/examples/npo_trainer/install.sh` creates the Python environment.
 2. `verl-npo/examples/npo_trainer/prepare.sh` downloads the model (`MODEL=<hf repo>@<revision>`), builds the
    task data in `DATA_DIR` and fetches the perplexity corpus.
-3. `experiments/<group>/<method>/run.sh` loads `settings.env` and calls
+3. `experiments/<group>/<method>/run.sh` clears the experiment settings of the shell, loads `settings.env`
+   and calls
    `verl-npo/examples/npo_trainer/train.sh $ALGO`, which turns the settings into Hydra overrides (the
    settings shared by all methods, the task selected by `TASK`, and the method) and starts
    `python -m verl.trainer.main_ppo <overrides>`: verl's v1 `separate_async` trainer on a running Ray

@@ -212,7 +212,7 @@ class PPOTrainerSeparateAsync(PPOTrainer):
         """
         rollout_corr_config = self.config.algorithm.get("rollout_correction", None)
         bypass_recomputing_logprobs = rollout_corr_config and rollout_corr_config.get("bypass_mode", False)
-        if bypass_recomputing_logprobs or self.parameter_sync_step <= 1:
+        if bypass_recomputing_logprobs:
             return super()._compute_old_log_prob(batch, metrics)
 
         if self.local_trigger_step == 0:
@@ -256,8 +256,7 @@ class PPOTrainerSeparateAsync(PPOTrainer):
         return str(rollout_cfg.get("sampler_weight_quant", "none") or "none").strip().lower() != "none"
 
     def _will_validate_this_step(self) -> bool:
-        if getattr(self, "val_reward_fn", None) is None:
-            return False
+        """Whether fit() validates after the current step (same condition as there)."""
         test_freq = int(self.config.trainer.get("test_freq", -1) or -1)
         if test_freq <= 0:
             return False

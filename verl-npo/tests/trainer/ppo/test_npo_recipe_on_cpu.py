@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 from hydra import compose, initialize_config_dir
 from hydra.core.global_hydra import GlobalHydra
+from omegaconf import OmegaConf
 
 from verl.trainer.ppo.utils import need_reference_policy
 from verl.utils.config import validate_config
@@ -41,9 +42,12 @@ SETTINGS = {
     "SAMPLER_WEIGHT_QUANT": "fp4",
     "SAMPLER_WEIGHT_QUANT_GROUP_SIZE": "128",
     "ENABLE_THINKING": "true",
+    "MAX_PROMPT_LENGTH": "256",
     "MAX_RESPONSE_LENGTH": "4096",
     "ASYNC_PARTIAL_CHUNK_TOKENS": "512",
     "EVAL_EVERY_UPDATES": "160",
+    "SAVE_EVERY_UPDATES": "0",
+    "VAL_N": "8",
     "ONLINE_NLL_DOCS": "80",
     "ONLINE_NLL_MAX_TOKENS": "512",
     "VAL_BATCH_SIZE": "64",
@@ -52,6 +56,8 @@ SETTINGS = {
     "ACTOR_SP": "2",
     "ROLLOUT_TP": "2",
     "ROLLOUT_MAX_NUM_SEQS": "128",
+    "ROLLOUT_MAX_NUM_BATCHED_TOKENS": "16384",
+    "EXTRA_OVERRIDES": "",
     "ROLLOUT_GPU_MEM_UTIL": "0.75",
     "ACTOR_TOKEN_BUDGET": "8192",
     "TRAINER_NNODES": "2",
@@ -87,7 +93,13 @@ def overrides(tmp_path, algo, **changes):
 
 
 def effective(lines):
-    return {key.lstrip("+"): value for key, _, value in (line.partition("=") for line in lines)}
+    """The last value of every key; quoted strings (paths) without their quotes."""
+    result = {}
+    for key, _, value in (line.partition("=") for line in lines):
+        if len(value) >= 2 and value[0] == value[-1] == '"':
+            value = value[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+        result[key.lstrip("+")] = value
+    return result
 
 
 def composed(lines):
@@ -112,6 +124,8 @@ def test_every_preset_composes_and_passes_validation(tmp_path, algo, task):
     assert config.actor_rollout_ref.rollout.async_partial_chunk_tokens == 512
     assert config.trainer.total_training_steps == 100 and config.data.train_batch_size == 512
     assert config.trainer.general_nll.enable and config.trainer.general_nll.corpus_file.endswith("general_corpus.py")
+    assert config.actor_rollout_ref.rollout.checkpoint_engine.engine_kwargs.nccl.multi_sender is False
+    assert env_vars.VERL_USE_EXTERNAL_PLUGINS == "none"
     assert list(config.trainer.logger) == ["console", "file"] and config.trainer.save_freq == -1
     assert config.algorithm.norm_adv_by_std_in_grpo == (algo == "bpo-paper")
 
@@ -203,11 +217,18 @@ def test_recipe_rejects_unknown_methods_tasks_and_inconsistent_schedules(tmp_pat
         ("tis-sc", "TIS_THRESHOLD"),
         ("grpo", "SAMPLER_WEIGHT_QUANT"),
         ("grpo", "AGENTIC_WEBSHOP_MAX_STEPS"),
+        ("grpo", "TASK"),
+        ("grpo", "MAX_PROMPT_LENGTH"),
+        ("grpo", "VAL_N"),
+        ("grpo", "ROLLOUT_MAX_NUM_BATCHED_TOKENS"),
+        ("grpo", "SAVE_EVERY_UPDATES"),
+        ("grpo", "EXTRA_OVERRIDES"),
     ):
         env = {"PATH": os.environ["PATH"], **SETTINGS, **AGENTIC}
         if missing.startswith("AGENTIC_"):
             env["TASK"] = "agentic-async"
         del env[missing]
+        assert set(SETTINGS) | set(AGENTIC) >= {missing}
         result = subprocess.run(["bash", str(RECIPE), algo, "--dry-run"], env=env, capture_output=True, text=True)
         assert result.returncode != 0 and missing in result.stderr, (algo, missing)
 
@@ -216,6 +237,70 @@ def test_data_files_are_fixed_by_the_data_directory(tmp_path):
     lines = effective(overrides(tmp_path, "npo", TRAIN_FILE="/other/train.parquet", VAL_FILE="/other/eval.parquet"))
     assert lines["data.train_files"] == "/path/to/data/train.parquet"
     assert lines["data.val_files"] == "/path/to/data/eval.parquet"
+
+
+def test_paths_with_special_characters_survive_hydra(tmp_path):
+    paths = {
+        "MODEL_PATH": "/models/a b/x=y",
+        "DATA_DIR": "/data/a,b [c]",
+        "OUTPUT_DIR": '/out/run[1]/it"s {x}',
+        "ALFWORLD_DATA": "/alf/${not_an_interpolation}",
+        "WEBSHOP_DATA_DIR": "/web shop/a=b",
+    }
+    lines = overrides(tmp_path, "npo", TASK="agentic-async", **{**AGENTIC, **paths})
+    config = composed(lines)
+    assert config.actor_rollout_ref.model.path == paths["MODEL_PATH"]
+    assert config.data.train_files == paths["DATA_DIR"] + "/train.parquet"
+    assert config.data.val_files == paths["DATA_DIR"] + "/eval.parquet"
+    assert config.trainer.default_local_dir == paths["OUTPUT_DIR"] + "/checkpoints"
+    env_vars = OmegaConf.to_container(config.ray_kwargs.ray_init.runtime_env.env_vars, resolve=False)
+    assert env_vars["VERL_FILE_LOGGER_PATH"] == paths["OUTPUT_DIR"] + "/metrics.jsonl"
+    assert env_vars["WEBSHOP_DATA_DIR"] == paths["WEBSHOP_DATA_DIR"]
+
+
+def test_process_settings_reach_the_workers(tmp_path):
+    lines = overrides(
+        tmp_path, "grpo", WORKER_ENV="NCCL_IB_TIMEOUT TORCH_NCCL_BLOCKING_WAIT", NCCL_IB_TIMEOUT="23",
+        TORCH_NCCL_BLOCKING_WAIT="1"
+    )
+    env_vars = composed(lines).ray_kwargs.ray_init.runtime_env.env_vars
+    assert (env_vars.NCCL_IB_TIMEOUT, env_vars.TORCH_NCCL_BLOCKING_WAIT) == ("23", "1")
+    env = {"PATH": os.environ["PATH"], **SETTINGS, "WORKER_ENV": "NCCL_IB_TIMEOUT"}
+    result = subprocess.run(["bash", str(RECIPE), "grpo", "--dry-run"], env=env, capture_output=True, text=True)
+    assert result.returncode != 0 and "NCCL_IB_TIMEOUT" in result.stderr
+
+
+def test_checkpoints_are_saved_only_on_request(tmp_path):
+    assert composed(overrides(tmp_path, "npo")).trainer.save_freq == -1
+    assert composed(overrides(tmp_path, "npo", SAVE_EVERY_UPDATES="160")).trainer.save_freq == 5
+
+
+EXPERIMENTS = REPO.parent / "experiments"
+
+
+@pytest.mark.skipif(not EXPERIMENTS.is_dir(), reason="the experiment settings are not part of this checkout")
+def test_an_experiment_does_not_inherit_settings_from_the_shell(tmp_path):
+    """run.sh of one experiment after `source settings.env` of another gives the first one's own command."""
+    paths = "MODEL_PATH=/m DATA_DIR=/d OUTPUT_DIR=/o EXPERIMENT_NAME=x ALFWORLD_DATA=/a WEBSHOP_DATA_DIR=/w"
+    runs = sorted(p.parent for p in EXPERIMENTS.glob("*/*/run.sh"))
+    assert len(runs) == 32
+
+    def command(run, before=""):
+        script = f"export {paths}; {before} bash {run}/run.sh --dry-run"
+        result = subprocess.run(["bash", "-c", script], env={"PATH": os.environ["PATH"]}, capture_output=True, text=True)
+        assert result.returncode == 0, (run, result.stderr)
+        return result.stdout
+
+    clean = {run: command(run) for run in runs}
+    # every other experiment's settings exported first, in turn
+    polluters = [EXPERIMENTS / "aime_35b/gspo-norecomp", EXPERIMENTS / "aime_35b/npo", EXPERIMENTS / "agentic_2b/npo",
+                 EXPERIMENTS / "ablation_2b/npo-b0.96-a0.90", EXPERIMENTS / "countdown_35b/tis-sc"]
+    for other in polluters:
+        before = f"set -a; source {other}/settings.env; set +a;"
+        for run in runs:
+            assert command(run, before) == clean[run], (run.name, other.name)
+    grpo = effective(clean[EXPERIMENTS / "aime_35b/grpo"].splitlines())
+    assert "algorithm.rollout_correction.bypass_mode" not in grpo  # old log-probabilities recomputed
 
 
 def test_only_tis_sc_reads_the_truncation_threshold(tmp_path):

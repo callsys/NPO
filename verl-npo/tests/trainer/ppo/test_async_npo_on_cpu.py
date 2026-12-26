@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 import torch
@@ -60,10 +61,35 @@ def test_general_nll_is_the_mean_over_domains_of_document_means():
     assert math.isclose(second["val/ood_delta_nll"], second["val/ood_nll_raw"] - first["val/ood_nll_raw"], abs_tol=2e-6)
 
 
-def test_actor_and_anchor_share_one_worker_role():
-    from verl.trainer.ppo.utils import Role
+@pytest.mark.parametrize("loss_mode,use_kl_loss", [("npo", False), ("vanilla", False), ("vanilla", True)])
+def test_only_npo_puts_the_anchor_into_the_actor_worker(loss_mode, use_kl_loss):
+    """NPO: one worker holds policy and anchor. A KL reference of another method keeps verl's own worker."""
+    from pathlib import Path
 
+    from hydra import compose, initialize_config_dir
+    from hydra.core.global_hydra import GlobalHydra
+
+    from verl.trainer.ppo.utils import Role
+    from verl.trainer.ppo.v1.trainer_base import PPOTrainer
+
+    GlobalHydra.instance().clear()
+    config_dir = Path(__file__).resolve().parents[3] / "verl/trainer/config"
+    with initialize_config_dir(config_dir=str(config_dir), version_base=None):
+        config = compose(
+            config_name="ppo_trainer",
+            overrides=[
+                f"actor_rollout_ref.actor.policy_loss.loss_mode={loss_mode}",
+                f"actor_rollout_ref.actor.use_kl_loss={use_kl_loss}",
+            ],
+        )
+    # Separate trainer and rollout nodes, as in trainer_mode=separate_async without hybrid replicas.
+    trainer = SimpleNamespace(config=config, _enable_hybrid_replicas=False)
+    with patch("verl.trainer.ppo.v1.trainer_base.ResourcePoolManager"), patch("verl.trainer.ppo.v1.trainer_base.ray"):
+        PPOTrainer._init_resource_pool_mgr(trainer)
     assert str(Role.ActorRef) == "actor_ref"
+    assert (Role.ActorRef in trainer.role_worker_mapping) == (loss_mode == "npo")
+    assert (Role.Actor in trainer.role_worker_mapping) == (loss_mode != "npo")
+    assert (Role.RefPolicy in trainer.role_worker_mapping) == use_kl_loss
 
 
 def test_rollout_weights_are_quantised_to_fp4_and_validation_gets_the_trainer_weights():

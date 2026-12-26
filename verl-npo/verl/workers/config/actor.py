@@ -114,8 +114,8 @@ class PolicyLossConfig(BaseConfig):
                 raise ValueError(f"policy_loss.{name} must be finite and positive.")
         for name in ("npo_beta", "npo_alpha"):
             value = getattr(self, name)
-            if not math.isfinite(value) or not 0 <= value < 1:
-                raise ValueError(f"policy_loss.{name} must be finite and in [0, 1).")
+            if not math.isfinite(value) or not 0 < value < 1:
+                raise ValueError(f"policy_loss.{name} must be finite and in (0, 1).")
 
 
 @dataclass

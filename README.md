@@ -76,7 +76,8 @@ All rows, including GRPO, SC and the ablations, can be recomputed from the logs 
 ### 4.1 Where NPO is
 
 `verl-npo/` is [verl](https://github.com/verl-project/verl) at commit `b17218ba` plus the changes needed
-for the paper: every file of that commit is present, and `git diff` against it only adds. The additions are:
+for the paper. Every file of that commit is present; 26 files are added and 30 files of verl are modified
+(about 1,300 lines added and 220 replaced). The additions are:
 
 | Part | File |
 |---|---|
@@ -94,7 +95,8 @@ The configuration names follow the paper: the loss is `npo`, `β` is `npo_beta` 
 
 Python 3.12 and CUDA GPUs are required. The environment used for the experiments is created by
 [`verl-npo/examples/npo_trainer/install.sh`](verl-npo/examples/npo_trainer/install.sh) (torch 2.11.0,
-vllm 0.24.0, transformers 5.10.4, ray 2.60.0, flash-attn 2.8.3):
+vllm 0.24.0, transformers 5.10.4, ray 2.60.0, flash-attn 2.8.3, and the ALFWorld and WebShop packages of
+the agentic task). Run it on every node, in a clone at the same path:
 
 ```bash
 cd verl-npo
@@ -137,33 +139,49 @@ python3 tools/show_config.py experiments/countdown_35b/npo
 Every run directory has the settings of the run (`settings.env`) and a `run.sh`. A run needs a Ray cluster:
 the 35B runs used 4 nodes × 8 A100-80G (2 trainer nodes, 2 rollout nodes), the 2B runs 1–2 nodes; the
 numbers are in the `hardware layout` block of `settings.env`. No particular cloud or scheduler is assumed.
+The commands below are run from the repository root.
+
+The model, the task data, the Hugging Face cache and the output directory must be on a file system that
+all nodes share, at the same path: Ray may place the trainer process on any node.
 
 ```bash
-cd verl-npo && source .venv/bin/activate          # on every node, same path
+export MODEL_PATH=/shared/model DATA_DIR=/shared/countdown OUTPUT_DIR=/shared/out/countdown-npo
+export HF_HOME=/shared/hf
+
+# every node, in the environment of section 4.2
 ray start --head --port=6379 --num-gpus=8          # node 0
 ray start --address=<node 0>:6379 --num-gpus=8     # the other nodes
 
-# once, on a file system all nodes can read (or on every node): model snapshot, task data, corpus
-set -a; source ../experiments/countdown_35b/npo/settings.env; set +a
-export MODEL_PATH=/data/model DATA_DIR=/data/countdown
-bash examples/npo_trainer/prepare.sh
+# once: model snapshot, task data, general-text corpus
+bash verl-npo/examples/npo_trainer/prepare.sh experiments/countdown_35b/npo/settings.env
 
 # on node 0
-bash ../experiments/countdown_35b/npo/run.sh       # add --dry-run to print the configuration only
+bash experiments/countdown_35b/npo/run.sh          # add --dry-run to print the configuration only
 ```
 
-`run.sh` writes `metrics.jsonl` (one record per cycle: training statistics, validation score and
-`val/ood_nll_raw`) to `verl-npo/outputs/<experiment name>/`; set `OUTPUT_DIR` to choose another directory.
-The AIME task takes its data from `experiments/aime_35b/data` (`AIME_DATA_DIR` for `prepare.sh`), the agentic
-tasks need `ALFWORLD_DATA` and `WEBSHOP_DATA_DIR` for `prepare.sh` and for the run.
+`run.sh` writes `$OUTPUT_DIR/metrics.jsonl` (one record per cycle: training statistics, validation score and
+`val/ood_nll_raw`). It takes every setting of the experiment from `settings.env`, whatever the shell has
+exported before; the paths above and Hydra overrides given as arguments of `run.sh` are the user's.
+The AIME runs additionally need `AIME_DATA_DIR=$PWD/experiments/aime_35b/data` for `prepare.sh`; the
+agentic runs need `ALFWORLD_DATA` and `WEBSHOP_DATA_DIR` (shared directories) for `prepare.sh` and `run.sh`.
 
 Each method has its own settings file in every group; to run a method, start from that method's directory
 rather than editing `ALGO` in another method's file, because some runs carry method-specific
 `EXTRA_OVERRIDES`. The NPO hyperparameters are `NPO_BETA` (β) and `NPO_ALPHA` (α).
 
-The paper's runs were launched on a managed cluster with a job wrapper that also uploaded checkpoints and
-resumed preempted jobs. That wrapper is not part of this repository: a run started with `run.sh` is not
-resumable, and 7 of the 32 archived runs were resumed at least once (`python3 tools/lineage.py`).
+**Differences to the archived runs.** The paper's runs were launched on a managed cluster by a job wrapper
+that is not part of this repository. The loss, the anchor, the sampling and the evaluation are the code the
+runs executed; these parts of the execution differ:
+
+- No checkpoints and no resume. Sixteen archived runs saved a checkpoint every 5 cycles, and five of them
+  were continued from a checkpoint after a preemption (`python3 tools/lineage.py`). `settings.env` has
+  `SAVE_EVERY_UPDATES=0`; a positive value saves verl's own checkpoints, which `run.sh` does not resume.
+- No upload of logs, rollout dumps and validation dumps; only `metrics.jsonl` is written.
+- A new run does not write a few diagnostics that the archived logs contain (`docs/EXPERIMENTS.md`).
+
+Since training is asynchronous, the samples that enter an update depend on timing; a rerun reproduces the
+method and its settings, not the archived trajectories sample by sample. This has not been run end to end
+on GPUs since the wrapper was removed.
 
 ### 4.5 Recomputing the paper tables from the logs
 

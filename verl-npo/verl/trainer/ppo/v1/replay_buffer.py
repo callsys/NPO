@@ -123,7 +123,7 @@ class ReplayBuffer:
         max_off_policy_strategy (str): How to handle trajectory that exceeds the maximum number of model versions.
             Ignored when ``max_off_policy_threshold`` is None.
         sampler_kwargs (dict): Additional kwargs for the custom sampler.
-        poll_interval (float, optional): Poll interval in seconds. Defaults to 2.0.
+        poll_interval (float, optional): Poll interval in seconds. Defaults to 0.1.
         refill_fn (callable, optional): Trainer-injected function that submits an exact number of fresh prompts.
         filter_groups_metric (str, optional): DAPO group-filtering metric. ``"reward"`` reads the canonical
             pre-KL reward from ``rm_scores``; other names read each trajectory's

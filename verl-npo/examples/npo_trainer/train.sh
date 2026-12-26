@@ -18,13 +18,14 @@
 #
 # One policy update is one optimizer step on PROMPTS_PER_UPDATE prompts x 8 responses. The
 # rollout servers receive new weights every WEIGHT_SYNC_EVERY_UPDATES updates (one cycle), and
-# hold a copy quantised to FP4. Every setting below is read from the environment; there are no
-# defaults for the settings of an experiment. Run it on the head node of a Ray cluster that has
-# TRAINER_NNODES + ROLLOUT_NNODES nodes; see README.md in this directory.
+# hold a copy quantised to FP4. Every setting of an experiment is read from the environment and
+# must be set (EXTRA_OVERRIDES and VAL_N may be empty): a settings file defines all of them, so
+# that nothing is inherited from another experiment's settings in the same shell. Run it on the
+# head node of a Ray cluster that has TRAINER_NNODES + ROLLOUT_NNODES nodes; see README.md here.
 #
-# Outputs go to OUTPUT_DIR (default outputs/<experiment name>): metrics.jsonl with one record per
-# cycle, and checkpoints/ when SAVE_EVERY_UPDATES is set (verl's own checkpoints; a run is not
-# resumed from them by this script).
+# OUTPUT_DIR (default outputs/<experiment name>) receives metrics.jsonl, one record per cycle, and
+# checkpoints/ when SAVE_EVERY_UPDATES > 0. It must be on a file system shared by all nodes: Ray
+# may place the trainer process on any of them. A run is not resumed from its checkpoints.
 set -euo pipefail
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd -- "$here/../.." && pwd)"
@@ -41,12 +42,19 @@ if [[ "${1:-}" == --dry-run ]]; then
 fi
 
 # ---- task: countdown-async | dapo-aime-async | agentic-async
-TASK=${TASK:-countdown-async}
+TASK=${TASK:?}
 case "$TASK" in
-    countdown-async|dapo-aime-async) default_prompt=256 ;;
-    agentic-async) default_prompt=1024 ;;
+    countdown-async|dapo-aime-async|agentic-async) ;;
     *) echo "TASK must be countdown-async, dapo-aime-async or agentic-async" >&2; exit 2 ;;
 esac
+# Set, possibly empty.
+: "${EXTRA_OVERRIDES?EXTRA_OVERRIDES is not set (it may be empty)}"
+
+# A path as a Hydra string value: quoted, with backslashes and quotes escaped.
+hydra_str() {
+    local value=${1//\\/\\\\}
+    printf '"%s"' "${value//\"/\\\"}"
+}
 
 # ---- schedule
 TOTAL_POLICY_UPDATES=${TOTAL_POLICY_UPDATES:?}
@@ -55,7 +63,7 @@ WEIGHT_SYNC_EVERY_UPDATES=${WEIGHT_SYNC_EVERY_UPDATES:?}
 ASYNC_WARMUP_CYCLES=${ASYNC_WARMUP_CYCLES:?}
 MAX_STALENESS_CYCLES=${MAX_STALENESS_CYCLES:?}
 EVAL_EVERY_UPDATES=${EVAL_EVERY_UPDATES:?}
-SAVE_EVERY_UPDATES=${SAVE_EVERY_UPDATES:-0}
+SAVE_EVERY_UPDATES=${SAVE_EVERY_UPDATES:?}
 if (( TOTAL_POLICY_UPDATES % WEIGHT_SYNC_EVERY_UPDATES != 0 )); then
     echo "TOTAL_POLICY_UPDATES must be divisible by WEIGHT_SYNC_EVERY_UPDATES" >&2
     exit 2
@@ -68,7 +76,7 @@ save_every_cycles=$((SAVE_EVERY_UPDATES > 0 ? (SAVE_EVERY_UPDATES + WEIGHT_SYNC_
 # ---- model, data, hardware
 MODEL_PATH=${MODEL_PATH:?}
 DATA_DIR=${DATA_DIR:?}
-MAX_PROMPT_LENGTH=${MAX_PROMPT_LENGTH:-$default_prompt}
+MAX_PROMPT_LENGTH=${MAX_PROMPT_LENGTH:?}
 MAX_RESPONSE_LENGTH=${MAX_RESPONSE_LENGTH:?}
 ENABLE_THINKING=${ENABLE_THINKING:?}
 TRAINER_NNODES=${TRAINER_NNODES:?}
@@ -110,14 +118,14 @@ shared=(
     trainer.project_name=npo
     "trainer.experiment_name=$EXPERIMENT_NAME"
     "trainer.logger=[console,file]"
-    "trainer.default_local_dir=$OUTPUT_DIR/checkpoints"
+    "trainer.default_local_dir=$(hydra_str "$OUTPUT_DIR/checkpoints")"
     # General-text perplexity, evaluated with every validation.
     +trainer.general_nll.enable=true
-    "+trainer.general_nll.corpus_file=$here/general_corpus.py"
+    "+trainer.general_nll.corpus_file=$(hydra_str "$here/general_corpus.py")"
     "+trainer.general_nll.docs_per_domain=${ONLINE_NLL_DOCS:?}"
     "+trainer.general_nll.max_tokens=${ONLINE_NLL_MAX_TOKENS:?}"
-    "data.train_files=$DATA_DIR/train.parquet"
-    "data.val_files=$DATA_DIR/eval.parquet"
+    "data.train_files=$(hydra_str "$DATA_DIR/train.parquet")"
+    "data.val_files=$(hydra_str "$DATA_DIR/eval.parquet")"
     "data.train_batch_size=$prompts_per_cycle"
     data.gen_batch_size=1
     "data.val_batch_size=${VAL_BATCH_SIZE:?}"
@@ -132,7 +140,7 @@ shared=(
     algorithm.filter_groups.enable=false
     algorithm.use_kl_in_reward=false
     actor_rollout_ref.hybrid_engine=False
-    "actor_rollout_ref.model.path=$MODEL_PATH"
+    "actor_rollout_ref.model.path=$(hydra_str "$MODEL_PATH")"
     actor_rollout_ref.model.use_remove_padding=true
     actor_rollout_ref.model.enable_gradient_checkpointing=true
     actor_rollout_ref.actor.strategy=fsdp2
@@ -177,7 +185,7 @@ shared=(
     "actor_rollout_ref.rollout.gpu_memory_utilization=${ROLLOUT_GPU_MEM_UTIL:?}"
     "actor_rollout_ref.rollout.max_model_len=$max_model_len"
     "actor_rollout_ref.rollout.max_num_seqs=${ROLLOUT_MAX_NUM_SEQS:?}"
-    "actor_rollout_ref.rollout.max_num_batched_tokens=${ROLLOUT_MAX_NUM_BATCHED_TOKENS:-16384}"
+    "actor_rollout_ref.rollout.max_num_batched_tokens=${ROLLOUT_MAX_NUM_BATCHED_TOKENS:?}"
     actor_rollout_ref.rollout.enable_chunked_prefill=true
     actor_rollout_ref.rollout.free_cache_engine=true
     actor_rollout_ref.rollout.disable_log_stats=false
@@ -189,6 +197,8 @@ shared=(
     actor_rollout_ref.rollout.ray_actor_max_concurrency=16384
     actor_rollout_ref.rollout.scheduling_policy=priority
     actor_rollout_ref.rollout.checkpoint_engine.backend=nccl
+    # One trainer rank sends the weights: only that rank holds the FP4 copy.
+    +actor_rollout_ref.rollout.checkpoint_engine.engine_kwargs.nccl.multi_sender=false
     # The rollout servers sample from weights quantised to FP4 (W4A16, per group of 128);
     # the trainer and validation use the full-precision weights.
     "actor_rollout_ref.rollout.sampler_weight_quant=${SAMPLER_WEIGHT_QUANT:?}"
@@ -197,7 +207,7 @@ shared=(
     # further chunk waits for a later version of the weights (within the warm-up window), so that
     # one response can span several versions of the policy.
     "actor_rollout_ref.rollout.async_partial_chunk_tokens=${ASYNC_PARTIAL_CHUNK_TOKENS:?}"
-    "actor_rollout_ref.rollout.val_kwargs.n=${VAL_N:-8}"
+    "actor_rollout_ref.rollout.val_kwargs.n=${VAL_N:?}"
     actor_rollout_ref.rollout.val_kwargs.do_sample=true
     actor_rollout_ref.rollout.val_kwargs.temperature=1.0
     actor_rollout_ref.rollout.val_kwargs.top_p=1.0
@@ -207,28 +217,35 @@ shared=(
     # the path of the metrics file (the trainer process runs on a worker).
     "+ray_kwargs.ray_init.address=${RAY_ADDRESS:-auto}"
     ray_kwargs.ray_init.runtime_env.py_executable=null
-    "+ray_kwargs.ray_init.runtime_env.env_vars.PYTHONPATH=\"$worker_path\""
-    "+ray_kwargs.ray_init.runtime_env.env_vars.VERL_FILE_LOGGER_PATH=\"$OUTPUT_DIR/metrics.jsonl\""
+    "+ray_kwargs.ray_init.runtime_env.env_vars.PYTHONPATH=$(hydra_str "$worker_path")"
+    "+ray_kwargs.ray_init.runtime_env.env_vars.VERL_FILE_LOGGER_PATH=$(hydra_str "$OUTPUT_DIR/metrics.jsonl")"
+    # No third-party verl plugins, as in the experiments.
+    +ray_kwargs.ray_init.runtime_env.env_vars.VERL_USE_EXTERNAL_PLUGINS=none
 )
+# Process settings of the experiment (e.g. NCCL time-outs), for the trainer and for every worker.
+for name in ${WORKER_ENV:-}; do
+    shared+=("+ray_kwargs.ray_init.runtime_env.env_vars.$name=$(hydra_str "${!name:?$name is listed in WORKER_ENV but not set}")")
+    export "${name?}"
+done
 
 case "$TASK" in
     countdown-async)
-        task=("reward.custom_reward_function.path=$here/countdown.py"
+        task=("reward.custom_reward_function.path=$(hydra_str "$here/countdown.py")"
             reward.custom_reward_function.name=compute_score)
         ;;
     dapo-aime-async)
-        task=("reward.custom_reward_function.path=${MATH_REWARD_FILE:?}"
+        task=("reward.custom_reward_function.path=$(hydra_str "${MATH_REWARD_FILE:?}")"
             reward.custom_reward_function.name=compute_score)
         ;;
     agentic-async)
         task=(actor_rollout_ref.rollout.agent.default_agent_loop=gigpo_multi_env
-            "actor_rollout_ref.rollout.agent.agent_loop_config_path=$here/agentic/agent_loop_config.yaml"
+            "actor_rollout_ref.rollout.agent.agent_loop_config_path=$(hydra_str "$here/agentic/agent_loop_config.yaml")"
             actor_rollout_ref.rollout.multi_turn.tokenization_sanity_check_mode=ignore_strippable)
         # The agent loop runs in Ray workers on every node and reads these from its environment.
         for name in AGENTIC_ALFWORLD_MAX_STEPS AGENTIC_SOKOBAN_MAX_STEPS AGENTIC_WEBSHOP_MAX_STEPS \
             AGENTIC_MAX_TOKENS_PER_TURN AGENTIC_SOKOBAN_DIM AGENTIC_SOKOBAN_BOXES AGENTIC_WEBSHOP_SUBSET \
             ALFWORLD_DATA WEBSHOP_DATA_DIR; do
-            task+=("+ray_kwargs.ray_init.runtime_env.env_vars.$name=\"${!name:?$name is not set}\"")
+            task+=("+ray_kwargs.ray_init.runtime_env.env_vars.$name=$(hydra_str "${!name:?$name is not set}")")
         done
         ;;
 esac
@@ -297,12 +314,14 @@ case "$algo" in
     *) echo "unknown algorithm: $algo" >&2; echo "$usage" >&2; exit 2 ;;
 esac
 
-export PYTHONPATH="$worker_path" TOKENIZERS_PARALLELISM=false VERL_USE_UV=0
+export PYTHONPATH="$worker_path" TOKENIZERS_PARALLELISM=false VERL_USE_UV=0 VERL_USE_EXTERNAL_PLUGINS=none
 export VERL_FILE_LOGGER_PATH="$OUTPUT_DIR/metrics.jsonl"
 echo "TRAIN_CONFIG algo=$algo task=$TASK updates=$TOTAL_POLICY_UPDATES ($cycles cycles x $WEIGHT_SYNC_EVERY_UPDATES)" \
     "prompts_per_update=$PROMPTS_PER_UPDATE trainer=${TRAINER_NNODES}x$TRAINER_GPUS_PER_NODE" \
     "rollout=${ROLLOUT_NNODES}x$ROLLOUT_GPUS_PER_NODE output=$OUTPUT_DIR" >&2
-read -r -a extra <<<"${EXTRA_OVERRIDES:-}"
+# EXTRA_OVERRIDES is a list of Hydra overrides separated by white space (no quoting inside it);
+# overrides with other characters can be given as arguments of this script.
+read -r -a extra <<<"$EXTRA_OVERRIDES"
 overrides=("${shared[@]}" "${task[@]}" ${method[@]+"${method[@]}"} ${extra[@]+"${extra[@]}"} "$@")
 if (( ${#dry_run[@]} )); then
     printf '%s\n' "${overrides[@]}"

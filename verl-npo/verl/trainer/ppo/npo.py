@@ -44,11 +44,14 @@ def update_anchor(policy: torch.nn.Module, anchor: torch.nn.Module, slow: dict, 
     ``slow`` starts as the anchor's parameters, i.e. the initial policy.
     """
     theta = dict(policy.named_parameters())
-    for name, phi in anchor.named_parameters():
+    phis = dict(anchor.named_parameters())
+    if theta.keys() != phis.keys() or any(theta[name].shape != phi.shape for name, phi in phis.items()):
+        raise ValueError("The NPO anchor must have the parameters of the policy, with the same names and shapes.")
+    for name, phi in phis.items():
         value = theta[name].data.to(device=phi.device, dtype=torch.float32)
         if name not in slow:
             slow[name] = phi.data.detach().float().clone()
-        m = slow[name]
+        m = slow[name] = slow[name].to(device=phi.device)
         m.mul_(beta).add_(value, alpha=1.0 - beta)
         phi.data.copy_(m.mul(1.0 - alpha).add(value, alpha=alpha).to(dtype=phi.dtype))
 
