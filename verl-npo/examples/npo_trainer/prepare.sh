@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Prepare the model, the task data and the general-text corpus of an experiment.
 #
-#   MODEL_PATH=... DATA_DIR=... bash examples/npo_trainer/prepare.sh <settings file>
-#   e.g. <settings file> = experiments/countdown_35b/npo/settings.env
+#   MODEL_PATH=... DATA_DIR=... bash prepare.sh <settings file>
+#   e.g. from the root of the NPO repository:
+#   bash verl-npo/examples/npo_trainer/prepare.sh experiments/countdown_35b/npo/settings.env
 #
 # Writes $MODEL_PATH (the pinned Hugging Face snapshot) and $DATA_DIR/{train,eval}.parquet, on a file
 # system that every node of the cluster can read. The general-text corpus goes to the Hugging Face

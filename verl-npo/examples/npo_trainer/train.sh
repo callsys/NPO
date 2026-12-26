@@ -13,19 +13,23 @@
 #
 # All methods share the model, data, batch, optimizer, group-centred advantage, token-mean
 # reduction and hardware layout. A method differs from grpo by its block at the end; a later
-# override of a key replaces an earlier one (gspo and bpo-paper replace shared values this way),
-# and EXTRA_OVERRIDES comes last.
+# override of a key replaces an earlier one (gspo and bpo-paper replace shared values this way).
+# EXTRA_OVERRIDES follows the method, and the overrides given as arguments come last.
 #
 # One policy update is one optimizer step on PROMPTS_PER_UPDATE prompts x 8 responses. The
 # rollout servers receive new weights every WEIGHT_SYNC_EVERY_UPDATES updates (one cycle), and
 # hold a copy quantised to FP4. Every setting of an experiment is read from the environment and
-# must be set (EXTRA_OVERRIDES and VAL_N may be empty): a settings file defines all of them, so
-# that nothing is inherited from another experiment's settings in the same shell. Run it on the
-# head node of a Ray cluster that has TRAINER_NNODES + ROLLOUT_NNODES nodes; see README.md here.
+# must be set (EXTRA_OVERRIDES and WORKER_ENV may be empty): a settings file defines all of them,
+# so that nothing is inherited from another experiment's settings in the same shell. Run it on the
+# head node of a Ray cluster that has TRAINER_NNODES x TRAINER_GPUS_PER_NODE GPUs for training and
+# ROLLOUT_NNODES x ROLLOUT_GPUS_PER_NODE GPUs for the rollout servers; see README.md here.
 #
 # OUTPUT_DIR (default outputs/<experiment name>) receives metrics.jsonl, one record per cycle, and
 # checkpoints/ when SAVE_EVERY_UPDATES > 0. It must be on a file system shared by all nodes: Ray
 # may place the trainer process on any of them. A run is not resumed from its checkpoints.
+#
+# Paths and the experiment name are passed on literally. They must not contain a backslash, a
+# dollar sign or a line break (see `literal` below); spaces and other characters are fine.
 set -euo pipefail
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd -- "$here/../.." && pwd)"
@@ -50,10 +54,23 @@ esac
 # Set, possibly empty.
 : "${EXTRA_OVERRIDES?EXTRA_OVERRIDES is not set (it may be empty)}"
 
-# A path as a Hydra string value: quoted, with backslashes and quotes escaped.
+# A path or a name as a Hydra string value: quoted, so that Hydra does not read "=", "," or "[" in
+# it as syntax or "true" as a Boolean. Only values that passed `literal` are given to it.
 hydra_str() {
-    local value=${1//\\/\\\\}
-    printf '"%s"' "${value//\"/\\\"}"
+    printf '"%s"' "${1//\"/\\\"}"
+}
+# Refuse a value that would not arrive as it is written: Hydra and OmegaConf rewrite backslashes,
+# OmegaConf reads "${...}" as a reference to another setting, and Ray expands "$NAME" in the
+# environment of its workers. Called in this shell, so that a refusal stops the script.
+literal() {
+    local name
+    for name; do
+        : "${!name:?$name is not set}"
+        if [[ "${!name}" == *[\\\$]* || "${!name}" == *$'\n'* ]]; then
+            echo "$name must not contain a backslash, a dollar sign or a line break: ${!name}" >&2
+            exit 2
+        fi
+    done
 }
 
 # ---- schedule
@@ -90,6 +107,7 @@ EXPERIMENT_NAME=${EXPERIMENT_NAME:-$algo-$TASK-$(date -u +%Y%m%d-%H%M%SZ)}
 OUTPUT_DIR=${OUTPUT_DIR:-$repo/outputs/$EXPERIMENT_NAME}
 # examples/npo_trainer holds the agentic package (agent loop, environments) imported by the workers.
 worker_path="$here:$repo${PYTHONPATH:+:$PYTHONPATH}"
+literal here MODEL_PATH DATA_DIR EXPERIMENT_NAME OUTPUT_DIR worker_path
 max_model_len=$((MAX_PROMPT_LENGTH + MAX_RESPONSE_LENGTH))
 world_size=$((TRAINER_NNODES * TRAINER_GPUS_PER_NODE))
 if (( world_size % ACTOR_SP || world_size % ROLLOUT_TP || ACTOR_TOKEN_BUDGET * ACTOR_SP < max_model_len )); then
@@ -116,7 +134,7 @@ shared=(
     trainer.val_before_train=True
     trainer.resume_mode=disable
     trainer.project_name=npo
-    "trainer.experiment_name=$EXPERIMENT_NAME"
+    "trainer.experiment_name=$(hydra_str "$EXPERIMENT_NAME")"
     "trainer.logger=[console,file]"
     "trainer.default_local_dir=$(hydra_str "$OUTPUT_DIR/checkpoints")"
     # General-text perplexity, evaluated with every validation.
@@ -224,7 +242,9 @@ shared=(
 )
 # Process settings of the experiment (e.g. NCCL time-outs), for the trainer and for every worker.
 for name in ${WORKER_ENV:-}; do
-    shared+=("+ray_kwargs.ray_init.runtime_env.env_vars.$name=$(hydra_str "${!name:?$name is listed in WORKER_ENV but not set}")")
+    : "${!name:?$name is listed in WORKER_ENV but not set}"
+    literal "$name"
+    shared+=("+ray_kwargs.ray_init.runtime_env.env_vars.$name=$(hydra_str "${!name}")")
     export "${name?}"
 done
 
@@ -234,6 +254,7 @@ case "$TASK" in
             reward.custom_reward_function.name=compute_score)
         ;;
     dapo-aime-async)
+        literal MATH_REWARD_FILE
         task=("reward.custom_reward_function.path=$(hydra_str "${MATH_REWARD_FILE:?}")"
             reward.custom_reward_function.name=compute_score)
         ;;
@@ -245,7 +266,8 @@ case "$TASK" in
         for name in AGENTIC_ALFWORLD_MAX_STEPS AGENTIC_SOKOBAN_MAX_STEPS AGENTIC_WEBSHOP_MAX_STEPS \
             AGENTIC_MAX_TOKENS_PER_TURN AGENTIC_SOKOBAN_DIM AGENTIC_SOKOBAN_BOXES AGENTIC_WEBSHOP_SUBSET \
             ALFWORLD_DATA WEBSHOP_DATA_DIR; do
-            task+=("+ray_kwargs.ray_init.runtime_env.env_vars.$name=$(hydra_str "${!name:?$name is not set}")")
+            literal "$name"
+            task+=("+ray_kwargs.ray_init.runtime_env.env_vars.$name=$(hydra_str "${!name}")")
         done
         ;;
 esac

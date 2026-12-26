@@ -5,7 +5,7 @@
 </div>
 
 This is the official implementation of the paper ***Nesterov Policy Optimization*** (NPO). The repository
-contains the training code, the evaluation code, the job files of every experiment in the paper, and the raw
+contains the training code, the evaluation code, the settings of every experiment in the paper, and the raw
 training and evaluation logs of those experiments.
 
 <div align=center>
@@ -76,7 +76,7 @@ All rows, including GRPO, SC and the ablations, can be recomputed from the logs 
 ### 4.1 Where NPO is
 
 `verl-npo/` is [verl](https://github.com/verl-project/verl) at commit `b17218ba` plus the changes needed
-for the paper. Every file of that commit is present; 26 files are added and 30 files of verl are modified
+for the paper. Every file of that commit is present; 27 files are added and 30 files of verl are modified
 (about 1,300 lines added and 220 replaced). The additions are:
 
 | Part | File |
@@ -102,6 +102,7 @@ the agentic task). Run it on every node, in a clone at the same path:
 cd verl-npo
 bash examples/npo_trainer/install.sh     # creates .venv with uv and installs verl in editable mode
 source .venv/bin/activate
+cd ..                                    # the commands of the next sections are run from the repository root
 ```
 
 ### 4.3 Using NPO in a verl configuration
@@ -128,7 +129,7 @@ This list is not a complete configuration. NPO also needs verl's v1 trainer with
 reference worker for the anchor, a rollout engine that records the top-K log-probabilities, group-centred
 advantages and `token-mean` aggregation; `verl-npo/examples/npo_trainer/train.sh` sets all of this up. To see
 the complete training command of any paper run, including model, data, batch sizes and the
-asynchronous-rollout settings, without starting anything:
+asynchronous-rollout settings, without starting anything (from the repository root):
 
 ```bash
 python3 tools/show_config.py experiments/countdown_35b/npo
@@ -150,7 +151,7 @@ export HF_HOME=/shared/hf
 
 # every node, in the environment of section 4.2
 ray start --head --port=6379 --num-gpus=8          # node 0
-ray start --address=<node 0>:6379 --num-gpus=8     # the other nodes
+ray start --address=NODE0:6379 --num-gpus=8        # the other nodes; NODE0 is the address of node 0
 
 # once: model snapshot, task data, general-text corpus
 bash verl-npo/examples/npo_trainer/prepare.sh experiments/countdown_35b/npo/settings.env
@@ -162,6 +163,7 @@ bash experiments/countdown_35b/npo/run.sh          # add --dry-run to print the 
 `run.sh` writes `$OUTPUT_DIR/metrics.jsonl` (one record per cycle: training statistics, validation score and
 `val/ood_nll_raw`). It takes every setting of the experiment from `settings.env`, whatever the shell has
 exported before; the paths above and Hydra overrides given as arguments of `run.sh` are the user's.
+The paths and `EXPERIMENT_NAME` may contain spaces, but no backslash and no dollar sign.
 The AIME runs additionally need `AIME_DATA_DIR=$PWD/experiments/aime_35b/data` for `prepare.sh`; the
 agentic runs need `ALFWORLD_DATA` and `WEBSHOP_DATA_DIR` (shared directories) for `prepare.sh` and `run.sh`.
 

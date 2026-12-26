@@ -239,23 +239,47 @@ def test_data_files_are_fixed_by_the_data_directory(tmp_path):
     assert lines["data.val_files"] == "/path/to/data/eval.parquet"
 
 
-def test_paths_with_special_characters_survive_hydra(tmp_path):
+def test_paths_and_names_arrive_as_they_are_written(tmp_path):
+    """In the resolved configuration, which is what the trainer and Ray receive."""
     paths = {
         "MODEL_PATH": "/models/a b/x=y",
         "DATA_DIR": "/data/a,b [c]",
         "OUTPUT_DIR": '/out/run[1]/it"s {x}',
-        "ALFWORLD_DATA": "/alf/${not_an_interpolation}",
+        "ALFWORLD_DATA": "/alf/~a 'b' {c}/é",
         "WEBSHOP_DATA_DIR": "/web shop/a=b",
+        "EXPERIMENT_NAME": "two=words, [run]",
     }
     lines = overrides(tmp_path, "npo", TASK="agentic-async", **{**AGENTIC, **paths})
-    config = composed(lines)
-    assert config.actor_rollout_ref.model.path == paths["MODEL_PATH"]
-    assert config.data.train_files == paths["DATA_DIR"] + "/train.parquet"
-    assert config.data.val_files == paths["DATA_DIR"] + "/eval.parquet"
-    assert config.trainer.default_local_dir == paths["OUTPUT_DIR"] + "/checkpoints"
-    env_vars = OmegaConf.to_container(config.ray_kwargs.ray_init.runtime_env.env_vars, resolve=False)
+    config = OmegaConf.to_container(composed(lines), resolve=True)
+    assert config["actor_rollout_ref"]["model"]["path"] == paths["MODEL_PATH"]
+    assert config["data"]["train_files"] == paths["DATA_DIR"] + "/train.parquet"
+    assert config["data"]["val_files"] == paths["DATA_DIR"] + "/eval.parquet"
+    assert config["trainer"]["default_local_dir"] == paths["OUTPUT_DIR"] + "/checkpoints"
+    assert config["trainer"]["experiment_name"] == paths["EXPERIMENT_NAME"]
+    env_vars = config["ray_kwargs"]["ray_init"]["runtime_env"]["env_vars"]
     assert env_vars["VERL_FILE_LOGGER_PATH"] == paths["OUTPUT_DIR"] + "/metrics.jsonl"
+    assert env_vars["ALFWORLD_DATA"] == paths["ALFWORLD_DATA"]
     assert env_vars["WEBSHOP_DATA_DIR"] == paths["WEBSHOP_DATA_DIR"]
+    assert env_vars["PYTHONPATH"].split(":")[:2] == [str(RECIPE.parent), str(REPO)]
+    assert all(isinstance(value, str) for value in env_vars.values())
+    for name in ("true", "a,b", "[run]", "123", "null"):
+        resolved = OmegaConf.to_container(composed(overrides(tmp_path, "npo", EXPERIMENT_NAME=name)), resolve=True)
+        assert resolved["trainer"]["experiment_name"] == name
+
+
+@pytest.mark.parametrize(
+    "name", ["MODEL_PATH", "DATA_DIR", "OUTPUT_DIR", "EXPERIMENT_NAME", "ALFWORLD_DATA", "WEBSHOP_DATA_DIR",
+             "PYTHONPATH", "MATH_REWARD_FILE", "NCCL_IB_TIMEOUT"]
+)
+@pytest.mark.parametrize("value", ["/a/${trainer.project_name}", "/a/$HOME/b", "/a\\b", "/a\nb"])
+def test_values_that_would_be_rewritten_are_refused(name, value):
+    """OmegaConf interpolation, Ray's expansion of worker variables, backslash escapes."""
+    task = {"MATH_REWARD_FILE": "dapo-aime-async"}.get(name, "agentic-async")
+    env = {"PATH": os.environ["PATH"], **SETTINGS, **AGENTIC, "TASK": task, "WORKER_ENV": "NCCL_IB_TIMEOUT",
+           "NCCL_IB_TIMEOUT": "23", name: value}
+    result = subprocess.run(["bash", str(RECIPE), "npo", "--dry-run"], env=env, capture_output=True, text=True)
+    assert result.returncode == 2 and result.stdout == "", result.stderr
+    assert f"{name if name != 'PYTHONPATH' else 'worker_path'} must not contain" in result.stderr
 
 
 def test_process_settings_reach_the_workers(tmp_path):

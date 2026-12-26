@@ -92,6 +92,75 @@ def test_only_npo_puts_the_anchor_into_the_actor_worker(loss_mode, use_kl_loss):
     assert (Role.RefPolicy in trainer.role_worker_mapping) == use_kl_loss
 
 
+def _manager_calls(quant, total, test_freq):
+    """Calls of the rollout checkpoint manager per step, through the hooks in the order of fit()."""
+    from omegaconf import OmegaConf
+
+    from verl.trainer.ppo.v1.trainer_separate_async import PPOTrainerSeparateAsync as Trainer
+
+    calls = []
+
+    class Manager:
+        def update_weights(self, global_steps, clean=False):
+            calls.append(f"{'clean' if clean else 'sampler'}({global_steps})")
+            return {}
+
+        def wait_for_weight_update(self):
+            calls.append("wait")
+
+        def set_train_paused_replicas(self, paused):
+            calls.append("pause" if paused else "resume")
+
+    trainer = SimpleNamespace(
+        config=OmegaConf.create({"actor_rollout_ref": {"rollout": {"sampler_weight_quant": quant}}}),
+        hybrid_rollout_config=SimpleNamespace(enable_switch=False),
+        prev_step_profile=False,
+        standalone_checkpoint_manager=Manager(),
+        total_training_steps=total,
+        timing_raw={},
+        current_mode=None,
+    )
+    trainer._rollout_weights_quantized = lambda: Trainer._rollout_weights_quantized(trainer)
+    steps = {}
+    for step in range(1, total + 1):
+        trainer.global_steps = step
+        calls.clear()
+        Trainer.on_step_end(trainer)
+        if test_freq > 0 and (step >= total or step % test_freq == 0):  # the condition of fit()
+            Trainer.on_validate_begin(trainer)
+            calls.append("validate")
+            Trainer.on_validate_end(trainer)
+        steps[step] = list(calls)
+    return steps
+
+
+def test_weights_on_the_rollout_servers_around_a_validation():
+    """FP4 copy after every step; trainer weights for a validation, with training rollouts paused.
+
+    The copy of step k is published before the validation of step k, so that training rollouts can
+    sample from it until the pause. After the last step nothing samples for training any more.
+    """
+    steps = _manager_calls("fp4", total=6, test_freq=2)
+    for step in (1, 3, 5):
+        assert steps[step] == [f"sampler({step})"]
+    for step in (2, 4):
+        assert steps[step] == [
+            f"sampler({step})", "wait", "pause", f"clean({step})", "wait", "validate", f"sampler({step})", "wait",
+            "resume",
+        ]
+    assert steps[6] == ["wait", "pause", "clean(6)", "wait", "validate", "resume"]
+    # the last step is validated also when it is not a multiple of the frequency
+    assert _manager_calls("fp4", total=5, test_freq=2)[5] == ["wait", "pause", "clean(5)", "wait", "validate", "resume"]
+    assert _manager_calls("fp4", total=1, test_freq=1)[1] == ["wait", "pause", "clean(1)", "wait", "validate", "resume"]
+    # no validation: the last step publishes nothing
+    assert _manager_calls("fp4", total=2, test_freq=-1) == {1: ["sampler(1)"], 2: []}
+    # without quantisation the servers already hold the trainer weights (verl's own schedule)
+    assert _manager_calls("none", total=2, test_freq=1) == {
+        1: ["sampler(1)", "wait", "pause", "validate", "resume"],
+        2: ["sampler(2)", "wait", "pause", "validate", "resume"],
+    }
+
+
 def test_rollout_weights_are_quantised_to_fp4_and_validation_gets_the_trainer_weights():
     from verl.workers.config import RolloutConfig
     from verl.workers.rollout.sampler_quantization import SamplerQuantization, quantize_fp4
