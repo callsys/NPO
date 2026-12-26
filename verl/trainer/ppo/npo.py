@@ -73,26 +73,44 @@ def update_slow_average(policy: torch.nn.Module, slow: dict[str, torch.Tensor], 
         slow[name].mul_(beta).add_(theta, alpha=1.0 - beta)
 
 
+def _reshard_fsdp2(module: torch.nn.Module) -> None:
+    """Reshard every FSDP2 submodule so all parameters are back in their sharded local layout."""
+    for sub in module.modules():
+        reshard = getattr(sub, "reshard", None)
+        if callable(reshard):
+            reshard()
+
+
 @contextmanager
 def anchor_weights(policy: torch.nn.Module, slow: dict[str, torch.Tensor], alpha: float):
     """Temporarily replace ``policy``'s local shards with ``phi = alpha * theta + (1 - alpha) * m``."""
     saved: dict[str, torch.Tensor] = {}
+    _reshard_fsdp2(policy)
     try:
         with torch.no_grad():
             for name, param in policy.named_parameters():
                 if name not in slow:
                     continue
                 local = _local_shard(param)
+                if local.shape != slow[name].shape:
+                    raise RuntimeError(
+                        f"NPO anchor shard shape mismatch on {name}: expected {slow[name].shape}, got {local.shape}."
+                    )
                 saved[name] = local.detach().to(device="cpu", copy=True)
                 theta_fp32 = saved[name].to(dtype=torch.float32)
                 phi = slow[name].mul(1.0 - alpha).add(theta_fp32, alpha=alpha)
                 local.copy_(phi.to(device=local.device, dtype=local.dtype))
         yield
     finally:
+        _reshard_fsdp2(policy)
         with torch.no_grad():
             for name, param in policy.named_parameters():
                 if name in saved:
                     local = _local_shard(param)
+                    if local.shape != saved[name].shape:
+                        raise RuntimeError(
+                            f"NPO restore shape mismatch on {name}: expected {saved[name].shape}, got {local.shape}."
+                        )
                     local.copy_(saved[name].to(device=local.device, dtype=local.dtype))
 
 
@@ -117,13 +135,17 @@ def _partition_stats(logits, ids, log_mu, mu_tail, sampled_ids, anchor_head=None
     log_z = work.logsumexp(-1).double()
     head = work.gather(-1, ids).double() - log_z.unsqueeze(-1)
     sampled = work.gather(-1, sampled_ids.unsqueeze(-1)).squeeze(-1).double() - log_z
+    has_tail = mu_tail > 0
     if ids.shape[-1] == work.shape[-1]:  # the head is the whole vocabulary: no tail
         log_tail = torch.zeros_like(log_z)
     else:
-        log_tail = work.scatter(-1, ids, float("-inf")).logsumexp(-1).double() - log_z
+        # Rows with zero sampler tail mass do not use the tail; give them finite dummy logits
+        # before logsumexp so all-(-inf) tail logits cannot produce NaN gradients in backward.
+        tail_work = torch.where(has_tail.unsqueeze(-1), work.scatter(-1, ids, float("-inf")), 0.0)
+        log_tail = tail_work.logsumexp(-1).double() - log_z
 
     w_head, w_tail = log_mu.exp(), mu_tail
-    has_head, has_tail = w_head > 0, w_tail > 0
+    has_head = w_head > 0
     # KL(mu || model); categories without sampler mass contribute zero
     kl = (w_head * torch.where(has_head, log_mu - head, 0.0)).sum(-1)
     kl = kl + w_tail * torch.where(has_tail, w_tail.clamp_min(torch.finfo(torch.float64).tiny).log() - log_tail, 0.0)
@@ -171,7 +193,7 @@ def partition_statistics(
     ids, sampled_ids = topk_ids.long(), sampled_ids.long()
     log_mu = topk_log_probs.detach().double()
     log_mass = log_mu.logsumexp(-1)
-    if not torch.isfinite(log_mass).all() or (log_mass > math.log1p(1e-5)).any():
+    if not torch.isfinite(log_mass).all() or (log_mass > math.log1p(1e-4)).any():
         raise ValueError("The sampler head must have positive probability mass, at most one.")
     # A head that holds the whole mass is normalized (recorded FP32 probabilities sum to about one).
     whole = log_mass > 0

@@ -866,11 +866,21 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
     def load_checkpoint(self, local_path, hdfs_path=None, del_local_after_load=False):
         assert "actor" in self.role, "load_checkpoint only support actor role"
         self.actor.load_checkpoint(local_path, hdfs_path, del_local_after_load)
+        if self._npo:
+            slow_path = os.path.join(local_path, f"npo_slow_rank_{self.rank}.pt")
+            if os.path.exists(slow_path):
+                self._npo_slow = torch.load(slow_path, map_location="cpu", weights_only=True)
+            else:
+                logger.warning("NPO slow average %s not found; re-initializing m from loaded weights.", slow_path)
+                self._npo_slow = npo.init_slow_average(self.actor.engine.module)
 
     @register(dispatch_mode=Dispatch.ONE_TO_ALL)
     def save_checkpoint(self, local_path, hdfs_path=None, global_step=0, max_ckpt_to_keep=None):
         assert "actor" in self.role, "save_checkpoint only support actor role"
         self.actor.save_checkpoint(local_path, hdfs_path, global_step, max_ckpt_to_keep)
+        if self._npo:
+            os.makedirs(local_path, exist_ok=True)
+            torch.save(self._npo_slow, os.path.join(local_path, f"npo_slow_rank_{self.rank}.pt"))
 
     @register(dispatch_mode=Dispatch.ONE_TO_ALL, blocking=False)
     @DistProfiler.annotate(color="orange", role="update_weights")

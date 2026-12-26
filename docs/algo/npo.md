@@ -55,10 +55,11 @@ actor_rollout_ref.actor.loss_agg_mode=token-mean
 
 Requirements, checked at start-up:
 
-- V1 trainer with `trainer_mode` `sync` or `separate_async`, `actor.strategy` `fsdp` or `fsdp2`, full
-  fine-tuning.
+- V1 trainer with `trainer_mode` `sync` or `separate_async`, `actor.strategy=fsdp2` with
+  `fsdp_config.reshard_after_forward=True`, full fine-tuning.
 - vLLM or SGLang rollout with `topk_log_probs > 0`; the trainer needs the logits, so no fused kernels.
-- `ppo_epochs=1`, `entropy_coeff=0`, no KL loss and no KL in the reward: the variance term is the
+- `ppo_epochs=1`, one optimizer mini-batch per step (`train_batch_size == ppo_mini_batch_size * parameter_sync_step`),
+  `entropy_coeff=0`, `calculate_entropy=False`, no KL loss and no KL in the reward: the variance term is the
   regularizer.
 
 NPO needs no importance weights, no clipping range and no recomputation of old log-probabilities.

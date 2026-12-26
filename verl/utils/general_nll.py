@@ -57,13 +57,21 @@ class GeneralNLLEvaluator:
     def __init__(self, tokenizer, corpus_file=None, docs_per_domain=80, max_tokens=512, items=None):
         if items is None:
             distributed = dist.is_available() and dist.is_initialized()
+            error = None
             if not distributed or dist.get_rank() == 0:
-                items = load_corpus(corpus_file, tokenizer, docs_per_domain, max_tokens)
+                try:
+                    items = load_corpus(corpus_file, tokenizer, docs_per_domain, max_tokens)
+                except Exception as exc:
+                    error = f"{type(exc).__name__}: {exc}"
             if distributed:  # rank 0 builds the corpus, every rank scores its share
-                payload = [items]
+                payload = [items, error]
                 dist.broadcast_object_list(payload, src=0)
-                items = payload[0]
-        self.items = items
+                items, error = payload
+            if error is not None:
+                raise RuntimeError(f"Failed to load general_nll corpus from {corpus_file!r}: {error}")
+        self.items = [doc for doc in items if len(doc["input_ids"]) > max(int(doc.get("loss_start", 1)), 1)]
+        if not self.items:
+            raise ValueError("general_nll corpus contains no scorable documents.")
         self.baseline = None
 
     @torch.no_grad()
@@ -107,14 +115,16 @@ class GeneralNLLEvaluator:
         finally:
             module.train(was_training)
 
+        domain_stats = {domain: (sum(values), len(values)) for domain, values in doc_nlls.items()}
         if distributed:
             gathered = [None] * world
-            dist.all_gather_object(gathered, doc_nlls)
-            doc_nlls = {}
+            dist.all_gather_object(gathered, domain_stats)
+            domain_stats = {}
             for part in gathered:
-                for domain, values in part.items():
-                    doc_nlls.setdefault(domain, []).extend(values)
-        nll = sum(sum(values) / len(values) for values in doc_nlls.values()) / max(len(doc_nlls), 1)
+                for domain, (total, count) in part.items():
+                    prev_total, prev_count = domain_stats.get(domain, (0.0, 0))
+                    domain_stats[domain] = (prev_total + total, prev_count + count)
+        nll = sum(total / count for total, count in domain_stats.values()) / len(domain_stats)
         if self.baseline is None:
             self.baseline = nll
         return {

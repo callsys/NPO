@@ -125,11 +125,18 @@ def _validate_npo_config(config: DictConfig) -> None:
         return
     rollout = config.actor_rollout_ref.rollout
     model = config.actor_rollout_ref.get("model") or {}
+    v1 = config.trainer.get("v1") or {}
+    trainer_mode = v1.get("trainer_mode", "sync")
+    sync_step = (v1.get(trainer_mode) or {}).get("parameter_sync_step", 1) if trainer_mode == "separate_async" else 1
+    fsdp_cfg = actor.get("fsdp_config") or {}
+    train_bsz = (config.get("data") or {}).get("train_batch_size")
+    mini_bsz = actor.get("ppo_mini_batch_size")
+    single_window = train_bsz is None or mini_bsz is None or train_bsz == mini_bsz * sync_step
     requirements = {
         "trainer.use_v1=True": config.trainer.get("use_v1", True),
-        "trainer.v1.trainer_mode=sync or separate_async": (config.trainer.get("v1") or {}).get("trainer_mode", "sync")
-        in ("sync", "separate_async"),
-        "actor.strategy=fsdp or fsdp2": actor.get("strategy") in ("fsdp", "fsdp2"),
+        "trainer.v1.trainer_mode=sync or separate_async": trainer_mode in ("sync", "separate_async"),
+        "actor.strategy=fsdp2": actor.get("strategy") == "fsdp2",
+        "fsdp_config.reshard_after_forward=True": fsdp_cfg.get("reshard_after_forward", True),
         "algorithm.rollout_correction.bypass_mode=True (the sampler's log-probabilities are the old ones)": (
             config.algorithm.get("rollout_correction") or {}
         ).get("bypass_mode", False),
@@ -140,9 +147,13 @@ def _validate_npo_config(config: DictConfig) -> None:
         "actor.loss_agg_mode=token-mean": actor.get("loss_agg_mode") == "token-mean",
         "actor.use_kl_loss=False and algorithm.use_kl_in_reward=False": not actor.get("use_kl_loss", False)
         and not config.algorithm.get("use_kl_in_reward", False),
-        "actor.entropy_coeff=0": actor.get("entropy_coeff", 0) == 0,
+        "actor.entropy_coeff=0 and actor.calculate_entropy=False": actor.get("entropy_coeff", 0) == 0
+        and not actor.get("calculate_entropy", False),
         "actor.ppo_epochs=1 (the anchor is evaluated once per batch)": actor.get("ppo_epochs", 1) == 1,
-        "fsdp_config.pad_to_length=False": not (actor.get("fsdp_config") or {}).get("pad_to_length", False),
+        "one optimizer mini-batch per step (data.train_batch_size == ppo_mini_batch_size * parameter_sync_step)": (
+            single_window
+        ),
+        "fsdp_config.pad_to_length=False": not fsdp_cfg.get("pad_to_length", False),
         "full fine-tuning (no LoRA)": (model.get("lora") or {}).get("rank", 0) <= 0
         and model.get("lora_rank", 0) <= 0
         and model.get("lora_adapter_path") is None,
@@ -164,6 +175,8 @@ def _validate_general_nll_config(config: DictConfig) -> None:
         raise ValueError(
             f"trainer.general_nll.enable=True requires actor.strategy in ('fsdp', 'fsdp2'), got {strategy!r}."
         )
+    if (config.actor_rollout_ref.get("model") or {}).get("use_fused_kernels", False):
+        raise ValueError("trainer.general_nll.enable=True requires actor_rollout_ref.model.use_fused_kernels=False.")
     if not general_nll.get("corpus_file"):
         raise ValueError("trainer.general_nll.enable=True requires trainer.general_nll.corpus_file to be set.")
 

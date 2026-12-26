@@ -329,6 +329,16 @@ def test_general_nll_config_validation():
                 }
             )
         )
+    with pytest.raises(ValueError, match="use_fused_kernels"):
+        _validate_general_nll_config(
+            _config(
+                **{
+                    "trainer.general_nll.enable": True,
+                    "trainer.general_nll.corpus_file": "/tmp/c.py",
+                    "actor_rollout_ref.model.use_fused_kernels": True,
+                }
+            )
+        )
     with pytest.raises(ValueError, match="use_v1"):
         _validate_general_nll_config(
             _config(
@@ -339,6 +349,25 @@ def test_general_nll_config_validation():
                 }
             )
         )
+
+
+def test_zero_tail_with_neg_inf_tail_logits_has_finite_grad():
+    logits = torch.tensor([[2.0, 1.0, float("-inf")]], dtype=torch.float64, requires_grad=True)
+    ids = torch.tensor([[0, 1]])
+    log_mu = torch.tensor([[math.log(0.50003), math.log(0.50002)]], dtype=torch.float32)  # SGLang 1e-4 tol
+    sampled = torch.tensor([0])
+    anchor = npo.partition_statistics(logits.detach(), ids, log_mu, sampled, support_complete=torch.tensor([True]))
+    policy = npo.partition_statistics(
+        logits,
+        ids,
+        log_mu,
+        sampled,
+        support_complete=torch.tensor([True]),
+        anchor_head_log_probs=anchor["head_log_probs"],
+        anchor_tail_log_prob=anchor["tail_log_prob"],
+    )
+    (grad,) = torch.autograd.grad((policy["log_probs"] + policy["kl"] + policy["var"]).sum(), logits)
+    assert torch.isfinite(grad).all() and grad[0, 2].item() == 0.0
 
 
 class _TinyLM(torch.nn.Module):
@@ -394,6 +423,8 @@ def test_general_nll_loads_the_corpus_from_a_file(tmp_path):
     evaluator = GeneralNLLEvaluator(tokenizer=None, corpus_file=str(corpus), docs_per_domain=3, max_tokens=6)
     assert len(evaluator.items) == 3 and evaluator.items[0]["input_ids"] == [0, 1, 2, 3, 4, 5]
     assert math.isfinite(evaluator.evaluate(_TinyLM(), device="cpu")["val-aux/general_nll"])
+    with pytest.raises(ValueError, match="no scorable documents"):
+        GeneralNLLEvaluator(tokenizer=None, items=[{"domain": "a", "input_ids": [1], "loss_start": 1}])
 
 
 def test_simulated_fp4_rounds_the_synced_weights_only():
@@ -431,9 +462,16 @@ def test_simulated_fp4_rounds_the_synced_weights_only():
     quantizer = dispatch_rollout_weight_quantizer(model_config=None, rollout_config=rollout)
     assert isinstance(quantizer, SimulatedFP4WeightQuantizer) and quantizer.group_size == 128
     assert not rollout.quantization.enabled  # the rollout engine itself stays in native precision
-    rollout.checkpoint_engine.backend = "sharded_p2p"
-    with pytest.raises(NotImplementedError, match="simulate"):
-        dispatch_rollout_weight_quantizer(model_config=None, rollout_config=rollout)
-    for kwargs in ({"simulate": "int4"}, {"simulate": "fp4", "moe": "FP8_BLOCK"}, {"simulate_group_size": 0}):
+    for bad_backend in ("sharded_p2p", "vllm_nccl_m2n"):
+        rollout.checkpoint_engine.backend = bad_backend
+        with pytest.raises(NotImplementedError, match="simulate"):
+            dispatch_rollout_weight_quantizer(model_config=None, rollout_config=rollout)
+    for kwargs in (
+        {"simulate": "int4"},
+        {"simulate": "fp4", "moe": "FP8_BLOCK"},
+        {"simulate": "fp4", "ignore": ["re:.*"]},
+        {"simulate": "fp4", "moe_activation": "nvfp4_per_token"},
+        {"simulate_group_size": 0},
+    ):
         with pytest.raises(ValueError, match="simulate"):
             RolloutQuantizationConfig(**kwargs)

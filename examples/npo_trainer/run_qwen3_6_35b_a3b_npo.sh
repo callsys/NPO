@@ -101,10 +101,9 @@ correction() { # loss_type rollout_is score_centering
         )
     done
 }
-# Sampler top-k log-probabilities and trainer logits, for score centering and NPO.
+# Sampler top-k log-probabilities, for score centering and NPO.
 SAMPLER_HEAD=(
     actor_rollout_ref.rollout.topk_log_probs=128
-    actor_rollout_ref.model.use_fused_kernels=False
 )
 
 ALGO=()
@@ -167,6 +166,7 @@ DATA=(
 MODEL=(
     actor_rollout_ref.model.path="${MODEL_PATH}"
     actor_rollout_ref.model.use_remove_padding=True
+    actor_rollout_ref.model.use_fused_kernels=False
     actor_rollout_ref.model.enable_gradient_checkpointing=True
 )
 

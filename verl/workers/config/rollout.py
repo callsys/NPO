@@ -181,8 +181,10 @@ class RolloutQuantizationConfig(BaseConfig):
     def __post_init__(self):
         if self.simulate not in (None, "fp4"):
             raise ValueError(f"rollout.quantization.simulate must be null or 'fp4', got {self.simulate!r}")
-        if self.simulate and (self.linear or self.moe or self.config_file):
-            raise ValueError("rollout.quantization.simulate is exclusive with linear / moe / config_file")
+        if self.simulate and (self.linear or self.moe or self.moe_activation or self.ignore or self.config_file):
+            raise ValueError(
+                "rollout.quantization.simulate is exclusive with linear / moe / moe_activation / ignore / config_file"
+            )
         if self.simulate_group_size < 1:
             raise ValueError("rollout.quantization.simulate_group_size must be positive")
 
