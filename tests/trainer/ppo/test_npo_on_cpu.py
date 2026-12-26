@@ -366,8 +366,25 @@ def test_zero_tail_with_neg_inf_tail_logits_has_finite_grad():
         anchor_head_log_probs=anchor["head_log_probs"],
         anchor_tail_log_prob=anchor["tail_log_prob"],
     )
+    assert anchor["tail_log_prob"].item() == 0.0
     (grad,) = torch.autograd.grad((policy["log_probs"] + policy["kl"] + policy["var"]).sum(), logits)
     assert torch.isfinite(grad).all() and grad[0, 2].item() == 0.0
+
+
+def test_slow_average_checkpoint_roundtrip_and_validation(tmp_path):
+    policy = torch.nn.Linear(3, 2)
+    slow = npo.init_slow_average(policy)
+    npo.save_slow_average(slow, str(tmp_path), rank=0)
+    loaded = npo.load_slow_average(policy, str(tmp_path), rank=0)
+    assert loaded is not None and all(torch.equal(loaded[k], slow[k]) for k in slow)
+    assert npo.load_slow_average(policy, str(tmp_path / "missing"), rank=0) is None
+    # Corrupt key set and shape must raise rather than silently falling back.
+    torch.save({"weight": slow["weight"]}, tmp_path / "npo_slow_rank_0.pt")
+    with pytest.raises(RuntimeError, match="keys"):
+        npo.load_slow_average(policy, str(tmp_path), rank=0)
+    torch.save({k: v.to(torch.bfloat16) for k, v in slow.items()}, tmp_path / "npo_slow_rank_0.pt")
+    with pytest.raises(RuntimeError, match="mismatch"):
+        npo.load_slow_average(policy, str(tmp_path), rank=0)
 
 
 class _TinyLM(torch.nn.Module):
@@ -466,6 +483,9 @@ def test_simulated_fp4_rounds_the_synced_weights_only():
         rollout.checkpoint_engine.backend = bad_backend
         with pytest.raises(NotImplementedError, match="simulate"):
             dispatch_rollout_weight_quantizer(model_config=None, rollout_config=rollout)
+    rollout.checkpoint_engine.backend = "nccl"
+    with pytest.raises(ValueError, match="real-NVFP4"):
+        dispatch_rollout_weight_quantizer(model_config=None, rollout_config=rollout, real_nvfp4_bf16_layers=(0, 0))
     for kwargs in (
         {"simulate": "int4"},
         {"simulate": "fp4", "moe": "FP8_BLOCK"},

@@ -506,6 +506,8 @@ def dispatch_rollout_weight_quantizer(
             )
         if qat_config is not None and qat_config.enable:
             raise ValueError("rollout.quantization.simulate cannot be combined with QAT")
+        if real_nvfp4_bf16_layers is not None:
+            raise ValueError("rollout.quantization.simulate cannot be combined with real-NVFP4 training")
         hf_cfg = getattr(model_config, "hf_config", None)
         native_q = getattr(hf_cfg, "quantization_config", None) or getattr(
             getattr(hf_cfg, "text_config", None), "quantization_config", None

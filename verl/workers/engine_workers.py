@@ -344,6 +344,11 @@ class TrainingWorker(Worker, DistProfilerExtension):
         layouts derive boundaries from ``mini_batch_size`` and may shuffle rows.
         """
         mini_batches, num_optimizer_updates = self._make_mini_batches(data)
+        if tu.get(data, key="npo", default=False) and num_optimizer_updates != 1:
+            raise ValueError(
+                f"NPO requires exactly 1 optimizer mini-batch per step so the anchor is not stale, "
+                f"got {num_optimizer_updates}."
+            )
         disable_auto_offload = tu.pop(data, key="disable_auto_offload", default=False)
         # Older callers dispatch all their PPO epochs in one RPC.
         is_last_epoch_dispatch = tu.pop(data, key="is_last_epoch_dispatch", default=True)
@@ -866,21 +871,23 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
     def load_checkpoint(self, local_path, hdfs_path=None, del_local_after_load=False):
         assert "actor" in self.role, "load_checkpoint only support actor role"
         self.actor.load_checkpoint(local_path, hdfs_path, del_local_after_load)
-        if self._npo:
-            slow_path = os.path.join(local_path, f"npo_slow_rank_{self.rank}.pt")
-            if os.path.exists(slow_path):
-                self._npo_slow = torch.load(slow_path, map_location="cpu", weights_only=True)
+        if self._npo and local_path is not None:
+            loaded = npo.load_slow_average(self.actor.engine.module, local_path, self.rank)
+            if loaded is not None:
+                self._npo_slow = loaded
             else:
-                logger.warning("NPO slow average %s not found; re-initializing m from loaded weights.", slow_path)
+                logger.warning("No NPO slow-average files in %s; re-initializing m from loaded weights.", local_path)
                 self._npo_slow = npo.init_slow_average(self.actor.engine.module)
 
     @register(dispatch_mode=Dispatch.ONE_TO_ALL)
     def save_checkpoint(self, local_path, hdfs_path=None, global_step=0, max_ckpt_to_keep=None):
         assert "actor" in self.role, "save_checkpoint only support actor role"
+        if self._npo and local_path is not None:
+            save_contents = getattr(self.actor.engine.checkpoint_config, "save_contents", ("model", "optimizer"))
+            if "model" in save_contents or "optimizer" in save_contents or "extra" in save_contents:
+                # Write and synchronize all rank EMA shards before actor.save_checkpoint can rotate old checkpoints.
+                npo.save_slow_average(self._npo_slow, local_path, self.rank)
         self.actor.save_checkpoint(local_path, hdfs_path, global_step, max_ckpt_to_keep)
-        if self._npo:
-            os.makedirs(local_path, exist_ok=True)
-            torch.save(self._npo_slow, os.path.join(local_path, f"npo_slow_rank_{self.rank}.pt"))
 
     @register(dispatch_mode=Dispatch.ONE_TO_ALL, blocking=False)
     @DistProfiler.annotate(color="orange", role="update_weights")

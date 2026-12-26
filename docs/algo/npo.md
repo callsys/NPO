@@ -92,16 +92,19 @@ on a fixed corpus of general text:
 | `val-aux/general_nll_delta` | Difference to the first evaluation of the run (the initial model with `val_before_train=True`) |
 
 ```bash
+actor_rollout_ref.model.use_fused_kernels=False \
 trainer.general_nll.enable=True \
 trainer.general_nll.corpus_file=$PWD/examples/npo_trainer/general_corpus.py
 ```
 
 It works with every policy loss (V1 trainer, FSDP engines), so that NPO and the baselines are
 measured the same way. verl stores no corpus: `corpus_file` is a Python file with a `build_corpus`
-function. `examples/npo_trainer/general_corpus.py` builds nine domains (encyclopedic, educational
-web, general web, books, scientific, biomedical, news, code and non-math chat; 80 documents of at
-most 512 tokens each by default) from files it downloads from the Hugging Face Hub at pinned
-revisions. Download them once before training, into a cache shared by the trainer nodes:
+function. `examples/npo_trainer/general_corpus.py` downloads a single ~1.5 MB Parquet file from
+[`callsys/npo-general-ppl`](https://huggingface.co/datasets/callsys/npo-general-ppl) at a pinned
+revision (701 documents across nine domains: 61 Wikipedia + 80 each for educational web, general
+web, books, scientific, biomedical, news, code and non-math chat) and tokenizes it with the trained
+model's tokenizer. Pre-fetch it once into a Hugging Face cache (`HF_HOME`) shared by the trainer
+nodes:
 
 ```bash
 python3 examples/npo_trainer/general_corpus.py

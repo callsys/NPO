@@ -31,9 +31,11 @@ Select it with ``actor_rollout_ref.actor.policy_loss.loss_mode=npo``; see docs/a
 """
 
 import math
+import os
 from contextlib import contextmanager
 
 import torch
+import torch.distributed as dist
 from tensordict import TensorDict
 from torch.utils.checkpoint import checkpoint
 
@@ -75,10 +77,53 @@ def update_slow_average(policy: torch.nn.Module, slow: dict[str, torch.Tensor], 
 
 def _reshard_fsdp2(module: torch.nn.Module) -> None:
     """Reshard every FSDP2 submodule so all parameters are back in their sharded local layout."""
+    try:
+        from torch.distributed.fsdp import FSDPModule
+    except ImportError:
+        return
     for sub in module.modules():
-        reshard = getattr(sub, "reshard", None)
-        if callable(reshard):
-            reshard()
+        if isinstance(sub, FSDPModule):
+            sub.reshard()
+
+
+def save_slow_average(slow: dict[str, torch.Tensor], local_path: str, rank: int) -> None:
+    """Write this rank's FP32 slow-average shard and synchronize all ranks before checkpoint rotation."""
+    os.makedirs(local_path, exist_ok=True)
+    path = os.path.join(local_path, f"npo_slow_rank_{rank}.pt")
+    tmp_path = f"{path}.tmp"
+    torch.save(slow, tmp_path)
+    os.replace(tmp_path, path)
+    if dist.is_available() and dist.is_initialized():
+        dist.barrier()
+
+
+def load_slow_average(policy: torch.nn.Module, local_path: str, rank: int) -> dict[str, torch.Tensor] | None:
+    """Load and validate this rank's slow-average shard, or return None if every rank lacks one.
+
+    Raises RuntimeError on partial presence (some ranks missing a shard) or key/shape/dtype mismatch.
+    """
+    path = os.path.join(local_path, f"npo_slow_rank_{rank}.pt")
+    exists = os.path.exists(path)
+    if dist.is_available() and dist.is_initialized():
+        flags = [None] * dist.get_world_size()
+        dist.all_gather_object(flags, exists)
+        if any(flags) and not all(flags):
+            missing = [r for r, ok in enumerate(flags) if not ok]
+            raise RuntimeError(f"Incomplete NPO slow-average checkpoint in {local_path!r}: missing ranks {missing}.")
+    if not exists:
+        return None
+    loaded = torch.load(path, map_location="cpu", weights_only=True)
+    expected = {name: _local_shard(param).shape for name, param in policy.named_parameters()}
+    if not isinstance(loaded, dict) or set(loaded.keys()) != set(expected.keys()):
+        raise RuntimeError(f"NPO slow-average keys in {path!r} do not match the policy parameters.")
+    for name, shape in expected.items():
+        tensor = loaded[name]
+        if not isinstance(tensor, torch.Tensor) or tensor.dtype != torch.float32 or tensor.shape != shape:
+            raise RuntimeError(
+                f"NPO slow-average mismatch for {name} in {path!r}: "
+                f"expected FP32 {shape}, got {getattr(tensor, 'dtype', type(tensor))} {getattr(tensor, 'shape', None)}."
+            )
+    return loaded
 
 
 @contextmanager
@@ -142,7 +187,7 @@ def _partition_stats(logits, ids, log_mu, mu_tail, sampled_ids, anchor_head=None
         # Rows with zero sampler tail mass do not use the tail; give them finite dummy logits
         # before logsumexp so all-(-inf) tail logits cannot produce NaN gradients in backward.
         tail_work = torch.where(has_tail.unsqueeze(-1), work.scatter(-1, ids, float("-inf")), 0.0)
-        log_tail = tail_work.logsumexp(-1).double() - log_z
+        log_tail = torch.where(has_tail, tail_work.logsumexp(-1).double() - log_z, 0.0)
 
     w_head, w_tail = log_mu.exp(), mu_tail
     has_head = w_head > 0
