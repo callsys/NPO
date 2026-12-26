@@ -113,6 +113,12 @@ trainer: two FSDP2 trainer nodes and two standalone vLLM rollout nodes of 8 GPUs
 asynchronous settings are verl's defaults (`parameter_sync_step=4`, `watermark_batches=2`,
 `max_outstanding_batches=4`, `max_off_policy_threshold=8`).
 
+The rollout servers sample from weights rounded to FP4 (`rollout.quantization.simulate=fp4`): the
+trainer quantizes and dequantizes every weight sync (E2M1 values, one scale per 128 weights) and
+sends the result in the training dtype, so the sampler differs from the trainer's policy the way a
+4-bit weight-only rollout does, on any GPU. Validation samples from the same servers, i.e. it scores
+the FP4 copy of the policy; `val-aux/general_nll` is measured on the trainer's own weights.
+
 `METHOD` selects the algorithm; model, data, batch (16 prompts × 8 responses per optimizer step),
 optimizer, advantage (group-centred) and hardware layout are shared:
 
@@ -128,15 +134,8 @@ optimizer, advantage (group-centred) and hardware layout are shared:
 METHOD=npo bash examples/npo_trainer/run_qwen3_6_35b_a3b_npo.sh
 ```
 
-A low-precision rollout ([Low-Precision Rollout](../low_precision/qat.md)) widens the gap between the
-sampler and the trainer without changing any asynchronous setting:
-
-```bash
-METHOD=npo ROLLOUT_QUANT_MOE=FP8_BLOCK ROLLOUT_QUANT_LINEAR=FP8_BLOCK \
-    bash examples/npo_trainer/run_qwen3_6_35b_a3b_npo.sh
-```
+`ROLLOUT_QUANT_SIMULATE=null` runs the same comparison with a full-precision rollout.
 
 ### Results
 
-To be added: AIME 2024–2026 score and `val-aux/general_nll_delta` of the five methods under the
-default and the low-precision setting.
+To be added: AIME 2024–2026 score and `val-aux/general_nll_delta` of the five methods.

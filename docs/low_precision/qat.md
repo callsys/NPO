@@ -133,6 +133,19 @@ actor_rollout_ref.rollout.quantization.moe=MXFP8 \
 'actor_rollout_ref.rollout.quantization.ignore=["re:.*linear_attn\\.in_proj_[ab]$"]'
 ```
 
+### Simulated FP4
+
+`simulate: fp4` needs no low-precision kernel. The trainer rounds every synced weight to FP4 values
+(E2M1, one scale per `simulate_group_size` weights along the last dimension; embeddings, the output
+head, normalisation and MoE routers are left alone) and sends it in the training dtype; the rollout
+engine keeps its native precision. The sampler then draws from a 4-bit weight-only (W4A16) copy of
+the policy on any GPU and with the FSDP engines. It reproduces the sampling distribution of such a
+rollout, not its speed or memory, and it is exclusive with `linear` / `moe` / `config_file`.
+
+```bash
+actor_rollout_ref.rollout.quantization.simulate=fp4
+```
+
 ### Custom `quantization_config`
 
 For full control, point `config_file` at a compressed-tensors `quantization_config`. It can be either the `quantization_config` object itself or a HuggingFace `config.json` that contains one. `config_file` cannot be combined with `linear`, `moe` or `ignore`, and it is used as-is (the default ignore list is not added). Every config group must numerically match a supported preset.

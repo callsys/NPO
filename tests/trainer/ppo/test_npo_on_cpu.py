@@ -361,3 +361,46 @@ def test_general_nll_loads_the_corpus_from_a_file(tmp_path):
     evaluator = GeneralNLLEvaluator(tokenizer=None, corpus_file=str(corpus), docs_per_domain=3, max_tokens=6)
     assert len(evaluator.items) == 3 and evaluator.items[0]["input_ids"] == [0, 1, 2, 3, 4, 5]
     assert math.isfinite(evaluator.evaluate(_TinyLM(), device="cpu")["val-aux/general_nll"])
+
+
+def test_simulated_fp4_rounds_the_synced_weights_only():
+    from verl.workers.config import RolloutQuantizationConfig
+    from verl.workers.qat import dispatch_rollout_weight_quantizer
+    from verl.workers.qat.simulated import SimulatedFP4WeightQuantizer, fake_quantize_fp4
+
+    torch.manual_seed(6)
+    weights = {
+        "layers.0.q_proj.weight": torch.randn(6, 300),
+        "embed_tokens.weight": torch.randn(9, 16),
+        "layers.0.norm.weight": torch.randn(16),
+        "step": torch.tensor([3]),
+    }
+    sent = dict(SimulatedFP4WeightQuantizer(128)(weights.items()))
+    for name in ("embed_tokens.weight", "layers.0.norm.weight", "step"):
+        assert sent[name] is weights[name]
+    w, q = weights["layers.0.q_proj.weight"], sent["layers.0.q_proj.weight"]
+    assert q.shape == w.shape and q.dtype == w.dtype and not torch.equal(q, w)
+    levels = torch.tensor([0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0])
+    for start in range(0, 300, 128):  # the last group has 44 weights
+        group, original = q[:, start : start + 128], w[:, start : start + 128]
+        scale = original.abs().amax(-1, keepdim=True) / 6
+        nearest = levels[((original / scale).abs()[..., None] - levels).abs().argmin(-1)]
+        torch.testing.assert_close(group, nearest * original.sign() * scale, atol=1e-6, rtol=1e-5)
+    assert torch.equal(w, weights["layers.0.q_proj.weight"])  # the trainer's tensor is untouched
+    half = fake_quantize_fp4("layers.0.q_proj.weight", w.to(torch.bfloat16))
+    assert half.dtype == torch.bfloat16
+
+    rollout = SimpleNamespace(
+        name="vllm",
+        quantization=RolloutQuantizationConfig(simulate="fp4"),
+        checkpoint_engine=SimpleNamespace(backend="nccl"),
+    )
+    quantizer = dispatch_rollout_weight_quantizer(model_config=None, rollout_config=rollout)
+    assert isinstance(quantizer, SimulatedFP4WeightQuantizer) and quantizer.group_size == 128
+    assert not rollout.quantization.enabled  # the rollout engine itself stays in native precision
+    rollout.checkpoint_engine.backend = "sharded_p2p"
+    with pytest.raises(NotImplementedError, match="simulate"):
+        dispatch_rollout_weight_quantizer(model_config=None, rollout_config=rollout)
+    for kwargs in ({"simulate": "int4"}, {"simulate": "fp4", "moe": "FP8_BLOCK"}, {"simulate_group_size": 0}):
+        with pytest.raises(ValueError, match="simulate"):
+            RolloutQuantizationConfig(**kwargs)

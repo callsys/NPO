@@ -494,6 +494,20 @@ def dispatch_rollout_weight_quantizer(
     config_file = getattr(rollout_quantization, "config_file", None)
     has_override = bool(linear or moe or config_file)
 
+    simulate = getattr(rollout_quantization, "simulate", None)
+    if simulate:
+        from verl.workers.qat.simulated import SimulatedFP4WeightQuantizer
+
+        ce_backend = getattr(getattr(rollout_config, "checkpoint_engine", None), "backend", None)
+        if ce_backend in {"delta_sharded", "vllm_sparse_nccl", "sharded_p2p"}:
+            raise NotImplementedError(
+                f"checkpoint_engine.backend={ce_backend!r} does not support rollout.quantization.simulate: "
+                "its export bypasses the trainer-side rollout weight quantizer"
+            )
+        if qat_config is not None and qat_config.enable:
+            raise ValueError("rollout.quantization.simulate cannot be combined with QAT")
+        return SimulatedFP4WeightQuantizer(getattr(rollout_quantization, "simulate_group_size", 128))
+
     hf_config = model_config.hf_config
     native = getattr(hf_config, "quantization_config", None)
     if native is None:

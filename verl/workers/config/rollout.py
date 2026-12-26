@@ -156,6 +156,9 @@ class RolloutQuantizationConfig(BaseConfig):
 
     Either pick compressed-tensors presets per layer kind (``linear`` / ``moe`` / ``ignore``),
     or point ``config_file`` at a complete compressed-tensors ``quantization_config`` JSON.
+
+    ``simulate`` is a separate mode: the trainer rounds the synced weights to a low-precision format
+    and sends them in the training dtype, and the rollout engine stays in its native precision.
     """
 
     # Preset for dense linear layers (attention, dense MLP, shared experts), e.g. FP8_BLOCK.
@@ -169,9 +172,23 @@ class RolloutQuantizationConfig(BaseConfig):
     ignore: list[str] = field(default_factory=list)
     # compressed-tensors quantization_config JSON, used as is; exclusive with the fields above.
     config_file: Optional[str] = None
+    # "fp4": quantize-dequantize the synced weights on the trainer (verl/workers/qat/simulated.py);
+    # exclusive with the fields above.
+    simulate: Optional[str] = None
+    # Weights per scale of the simulated format.
+    simulate_group_size: int = 128
+
+    def __post_init__(self):
+        if self.simulate not in (None, "fp4"):
+            raise ValueError(f"rollout.quantization.simulate must be null or 'fp4', got {self.simulate!r}")
+        if self.simulate and (self.linear or self.moe or self.config_file):
+            raise ValueError("rollout.quantization.simulate is exclusive with linear / moe / config_file")
+        if self.simulate_group_size < 1:
+            raise ValueError("rollout.quantization.simulate_group_size must be positive")
 
     @property
     def enabled(self) -> bool:
+        """Whether the rollout engine itself runs a quantized model (not so for ``simulate``)."""
         return bool(self.linear or self.moe or self.config_file)
 
     def build_quantization_config(self, model_path: str) -> dict[str, Any]:

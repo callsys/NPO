@@ -35,8 +35,8 @@
 #   VERL_USE_UV=0 METHOD=npo bash examples/npo_trainer/run_qwen3_6_35b_a3b_npo.sh
 #
 # The asynchronous settings are verl's defaults for separate_async (docs/advance/v1_async_trainer.md).
-# ROLLOUT_QUANT_MOE / ROLLOUT_QUANT_LINEAR select a low-precision rollout (docs/low_precision/qat.md);
-# they are off by default because the presets need Hopper or Blackwell GPUs.
+# The rollout servers sample from weights rounded to FP4 (ROLLOUT_QUANT_SIMULATE=fp4, simulated on the
+# trainer: any GPU); set ROLLOUT_QUANT_SIMULATE=null for a full-precision rollout.
 
 set -xeuo pipefail
 
@@ -73,8 +73,7 @@ MAX_RESPONSE_LENGTH=${MAX_RESPONSE_LENGTH:-4096}
 ENABLE_THINKING=${ENABLE_THINKING:-True}
 ACTOR_LR=${ACTOR_LR:-2e-6}
 
-ROLLOUT_QUANT_LINEAR=${ROLLOUT_QUANT_LINEAR:-null}
-ROLLOUT_QUANT_MOE=${ROLLOUT_QUANT_MOE:-null}
+ROLLOUT_QUANT_SIMULATE=${ROLLOUT_QUANT_SIMULATE:-fp4}
 
 TEST_FREQ=${TEST_FREQ:-20}
 SAVE_FREQ=${SAVE_FREQ:--1}
@@ -213,8 +212,7 @@ ROLLOUT=(
     actor_rollout_ref.rollout.top_p=1.0
     actor_rollout_ref.rollout.top_k=-1
     actor_rollout_ref.rollout.seed=${SEED}
-    actor_rollout_ref.rollout.quantization.linear=${ROLLOUT_QUANT_LINEAR}
-    actor_rollout_ref.rollout.quantization.moe=${ROLLOUT_QUANT_MOE}
+    actor_rollout_ref.rollout.quantization.simulate=${ROLLOUT_QUANT_SIMULATE}
     actor_rollout_ref.rollout.val_kwargs.n=${VAL_N}
     actor_rollout_ref.rollout.val_kwargs.do_sample=True
     actor_rollout_ref.rollout.val_kwargs.temperature=1.0
