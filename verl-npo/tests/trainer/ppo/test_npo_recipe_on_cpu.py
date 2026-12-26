@@ -250,7 +250,12 @@ def test_paths_and_names_arrive_as_they_are_written(tmp_path):
         "EXPERIMENT_NAME": "two=words, [run]",
     }
     lines = overrides(tmp_path, "npo", TASK="agentic-async", **{**AGENTIC, **paths})
-    config = OmegaConf.to_container(composed(lines), resolve=True)
+    node = composed(lines)
+    # read as the trainer reads them (a missing value raises here)
+    assert node.trainer.experiment_name == paths["EXPERIMENT_NAME"]
+    assert node.actor_rollout_ref.model.path == paths["MODEL_PATH"]
+    assert node.ray_kwargs.ray_init.runtime_env.env_vars.ALFWORLD_DATA == paths["ALFWORLD_DATA"]
+    config = OmegaConf.to_container(node, resolve=True)
     assert config["actor_rollout_ref"]["model"]["path"] == paths["MODEL_PATH"]
     assert config["data"]["train_files"] == paths["DATA_DIR"] + "/train.parquet"
     assert config["data"]["val_files"] == paths["DATA_DIR"] + "/eval.parquet"
@@ -262,8 +267,10 @@ def test_paths_and_names_arrive_as_they_are_written(tmp_path):
     assert env_vars["WEBSHOP_DATA_DIR"] == paths["WEBSHOP_DATA_DIR"]
     assert env_vars["PYTHONPATH"].split(":")[:2] == [str(RECIPE.parent), str(REPO)]
     assert all(isinstance(value, str) for value in env_vars.values())
-    for name in ("true", "a,b", "[run]", "123", "null"):
-        resolved = OmegaConf.to_container(composed(overrides(tmp_path, "npo", EXPERIMENT_NAME=name)), resolve=True)
+    for name in ("true", "a,b", "[run]", "123", "null", "what???", "? ?"):
+        node = composed(overrides(tmp_path, "npo", EXPERIMENT_NAME=name))
+        assert node.trainer.experiment_name == name
+        resolved = OmegaConf.to_container(node, resolve=True)
         assert resolved["trainer"]["experiment_name"] == name
 
 
@@ -271,9 +278,11 @@ def test_paths_and_names_arrive_as_they_are_written(tmp_path):
     "name", ["MODEL_PATH", "DATA_DIR", "OUTPUT_DIR", "EXPERIMENT_NAME", "ALFWORLD_DATA", "WEBSHOP_DATA_DIR",
              "PYTHONPATH", "MATH_REWARD_FILE", "NCCL_IB_TIMEOUT"]
 )
-@pytest.mark.parametrize("value", ["/a/${trainer.project_name}", "/a/$HOME/b", "/a\\b", "/a\nb"])
+@pytest.mark.parametrize("value", ["/a/${trainer.project_name}", "/a/$HOME/b", "/a\\b", "/a\nb", "/a\rb", "???"])
 def test_values_that_would_be_rewritten_are_refused(name, value):
-    """OmegaConf interpolation, Ray's expansion of worker variables, backslash escapes."""
+    """OmegaConf interpolation and missing-value marker, Ray's expansion of worker variables, backslashes."""
+    if (name, value) == ("PYTHONPATH", "???"):
+        pytest.skip("appended to the recipe's own module path: the value is not ??? as a whole")
     task = {"MATH_REWARD_FILE": "dapo-aime-async"}.get(name, "agentic-async")
     env = {"PATH": os.environ["PATH"], **SETTINGS, **AGENTIC, "TASK": task, "WORKER_ENV": "NCCL_IB_TIMEOUT",
            "NCCL_IB_TIMEOUT": "23", name: value}

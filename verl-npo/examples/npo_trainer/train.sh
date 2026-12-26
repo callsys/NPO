@@ -29,7 +29,8 @@
 # may place the trainer process on any of them. A run is not resumed from its checkpoints.
 #
 # Paths and the experiment name are passed on literally. They must not contain a backslash, a
-# dollar sign or a line break (see `literal` below); spaces and other characters are fine.
+# dollar sign or a line break, and must not be "???" (see `literal` below); spaces and other
+# characters are fine.
 set -euo pipefail
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd -- "$here/../.." && pwd)"
@@ -60,14 +61,15 @@ hydra_str() {
     printf '"%s"' "${1//\"/\\\"}"
 }
 # Refuse a value that would not arrive as it is written: Hydra and OmegaConf rewrite backslashes,
-# OmegaConf reads "${...}" as a reference to another setting, and Ray expands "$NAME" in the
-# environment of its workers. Called in this shell, so that a refusal stops the script.
+# OmegaConf reads "${...}" as a reference to another setting and "???" as a missing value, and Ray
+# expands "$NAME" in the environment of its workers. Called in this shell, so that a refusal
+# stops the script.
 literal() {
     local name
     for name; do
         : "${!name:?$name is not set}"
-        if [[ "${!name}" == *[\\\$]* || "${!name}" == *$'\n'* ]]; then
-            echo "$name must not contain a backslash, a dollar sign or a line break: ${!name}" >&2
+        if [[ "${!name}" == *[\\\$]* || "${!name}" == *[$'\n\r']* || "${!name}" == "???" ]]; then
+            echo "$name must not contain a backslash, a dollar sign or a line break, and must not be ???: ${!name}" >&2
             exit 2
         fi
     done

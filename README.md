@@ -163,7 +163,7 @@ bash experiments/countdown_35b/npo/run.sh          # add --dry-run to print the 
 `run.sh` writes `$OUTPUT_DIR/metrics.jsonl` (one record per cycle: training statistics, validation score and
 `val/ood_nll_raw`). It takes every setting of the experiment from `settings.env`, whatever the shell has
 exported before; the paths above and Hydra overrides given as arguments of `run.sh` are the user's.
-The paths and `EXPERIMENT_NAME` may contain spaces, but no backslash and no dollar sign.
+The paths and `EXPERIMENT_NAME` may contain spaces, but no backslash, dollar sign or line break.
 The AIME runs additionally need `AIME_DATA_DIR=$PWD/experiments/aime_35b/data` for `prepare.sh`; the
 agentic runs need `ALFWORLD_DATA` and `WEBSHOP_DATA_DIR` (shared directories) for `prepare.sh` and `run.sh`.
 
