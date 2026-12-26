@@ -13,289 +13,96 @@
 # limitations under the License.
 """General-text corpus for the perplexity monitor ``trainer.general_nll`` (verl/utils/general_nll.py).
 
-Nine domains: encyclopedic, educational web, general web, books, scientific, biomedical, news, code
-and non-math chat. Nothing is stored in verl: one file per domain is downloaded from the Hugging
-Face Hub at a pinned revision into the Hugging Face cache (``HF_HOME``), and the first documents
-that pass the filters are tokenised. The datasets keep their own licenses.
+Nine domains (701 documents total: 61 Wikipedia + 80 each for educational web, general web, books,
+scientific, biomedical, news, code and non-math chat). Nothing is stored in verl: a single 1.5 MB
+Parquet file of raw text and chat turns is downloaded on demand from the Hugging Face Hub at a
+pinned revision into ``HF_HOME`` and tokenized with the trained model's tokenizer.
 
-    python3 examples/npo_trainer/general_corpus.py     # download the files (about 1 GB) ahead of training
+    python3 examples/npo_trainer/general_corpus.py     # pre-fetch into HF_HOME ahead of training
 
-Training calls ``build_corpus`` on rank 0 of the trainer; with the files in a cache shared by the
-trainer nodes, it needs no network access.
+Training calls ``build_corpus`` on rank 0 of the trainer; with the file in a cache shared by the
+trainer nodes, it needs no network access during training.
 """
 
 from __future__ import annotations
 
-import json
-import re
-
-# dataset -> (file, revision)
-SOURCES = {
-    "Salesforce/wikitext": (
-        "wikitext-103-raw-v1/test-00000-of-00001.parquet",
-        "b08601e04326c79dfdd32d625aee71d232d685c3",
-    ),
-    "HuggingFaceFW/fineweb-edu": ("sample/10BT/000_00000.parquet", "87f09149ef4734204d70ed1d046ddc9ca3f2b8f9"),
-    "allenai/c4": ("en/c4-validation.00000-of-00008.json.gz", "1588ec454efa1a09f29cd18ddd04fe05fc8653a2"),
-    "emozilla/pg19-test": (
-        "data/test-00000-of-00001-29a571947c0b5ccc.parquet",
-        "c5e39bf32e33f9111323aa68d7d9000d22722035",
-    ),
-    "ccdv/arxiv-summarization": ("document/test-00000-of-00001.parquet", "240aaf1a969b3f8cd0ade6986bfad0cd730ee288"),
-    "ccdv/pubmed-summarization": ("document/test-00000-of-00001.parquet", "6b30a2cae59b11ed77cb19959bffccbbd18e1106"),
-    "abisee/cnn_dailymail": ("1.0.0/test-00000-of-00001.parquet", "96df5e686bee6baa90b8bee7c28b81fa3fa6223d"),
-    "codeparrot/codeparrot-clean-valid": ("file-000000000054.json.gz", "4db92d2ec0c1b4c41eeb439cfae16854511d9dcd"),
-    "HuggingFaceH4/ultrachat_200k": (
-        "data/test_sft-00000-of-00001-f7dfac4afe5b93f4.parquet",
-        "8049631c405ae6576f93f445c6b8166f76f5505a",
-    ),
-}
-
-_MATH_FILTER = re.compile(
-    r"\b(equation|solve for|calculate|arithmetic|countdown|integral|derivative|polynomial|"
-    r"theorem|proof|matrix|algebra|calculus|geometry|probability|factorial)\b",
-    re.IGNORECASE,
-)
+DATASET_REPO = "callsys/npo-general-ppl"
+DATASET_FILE = "data/eval.parquet"
+DATASET_REVISION = "6d5dc2d9b3112dc79643930312a1a4485ea583e2"
 
 
-def _fetch(repo: str) -> str:
-    """Local path of the file of ``repo``, downloaded into the Hugging Face cache if it is not there."""
+def fetch_corpus_parquet(
+    repo: str = DATASET_REPO,
+    filename: str = DATASET_FILE,
+    revision: str = DATASET_REVISION,
+) -> str:
+    """Download the Parquet file into the Hugging Face cache if needed and return its local path."""
     from huggingface_hub import hf_hub_download
 
-    file, revision = SOURCES[repo]
-    return hf_hub_download(repo, file, repo_type="dataset", revision=revision)
+    return hf_hub_download(repo, filename, repo_type="dataset", revision=revision)
 
 
 def build_corpus(tokenizer, docs_per_domain: int = 80, max_tokens: int = 512) -> list[dict]:
-    """Build the deterministic, stratified nine-domain corpus as token-ID sequences.
+    """Load the nine-domain corpus from Hugging Face and tokenize it with ``tokenizer``.
 
-    Reads the raw parquet / json.gz files with ``pyarrow``; they are downloaded on first use.
-
-    Each item has:
+    Each returned item has:
       - domain: str
       - sample_id: str
       - input_ids: list[int]
       - loss_start: int  (1 for raw text; len(prompt) for chat so only assistant tokens are scored)
     """
-    import gzip
-
     import pyarrow.parquet as pq
 
+    rows = pq.read_table(fetch_corpus_parquet()).to_pylist()
     items: list[dict] = []
+    counts: dict[str, int] = {}
 
-    # 1. Wikipedia (WikiText-103 test, grouped by article)
-    wiki_file = _fetch("Salesforce/wikitext")
-    wiki_texts = pq.read_table(wiki_file, columns=["text"])["text"].to_pylist()
-    article_buf: list[str] = []
-    articles: list[str] = []
-    for line in wiki_texts:
-        if re.match(r"^\s*= [^=].* =\s*$", line) and article_buf:
-            text = "".join(article_buf).strip()
-            if len(text) >= 400 and not _MATH_FILTER.search(text[:500]):
-                articles.append(text)
-            article_buf = [line]
+    for row in rows:
+        domain = row["domain"]
+        if counts.get(domain, 0) >= docs_per_domain:
+            continue
+        user_prompt = row.get("user_prompt") or ""
+        if user_prompt:
+            try:
+                prompt_ids = tokenizer.apply_chat_template(
+                    [{"role": "user", "content": user_prompt}],
+                    add_generation_prompt=True,
+                    enable_thinking=False,
+                    tokenize=True,
+                )
+            except TypeError:
+                prompt_ids = tokenizer.apply_chat_template(
+                    [{"role": "user", "content": user_prompt}],
+                    add_generation_prompt=True,
+                    tokenize=True,
+                )
+            prompt_ids = (
+                prompt_ids["input_ids"]
+                if isinstance(prompt_ids, dict) or hasattr(prompt_ids, "keys")
+                else list(prompt_ids)
+            )
+            asst_ids = tokenizer.encode(row["assistant_text"], add_special_tokens=False)
+            if len(prompt_ids) >= max_tokens - 1 or not asst_ids:
+                continue
+            input_ids = (list(prompt_ids) + asst_ids)[:max_tokens]
+            loss_start = len(prompt_ids)
         else:
-            article_buf.append(line)
-    if article_buf:
-        text = "".join(article_buf).strip()
-        if len(text) >= 400 and not _MATH_FILTER.search(text[:500]):
-            articles.append(text)
-    wiki_count = 0
-    for idx, text in enumerate(articles):
-        ids = tokenizer.encode(text, add_special_tokens=False)[:max_tokens]
-        if len(ids) >= 128:
-            items.append({"domain": "wikipedia", "sample_id": f"wiki_{idx}", "input_ids": ids, "loss_start": 1})
-            wiki_count += 1
-            if wiki_count >= docs_per_domain:
-                break
-
-    # 2. FineWeb-Edu (high educational score >= 4, non-math, first shard via pyarrow)
-    fw_file = _fetch("HuggingFaceFW/fineweb-edu")
-    fw_pf = pq.ParquetFile(fw_file)
-    fw_count = 0
-    idx = 0
-    for rg_i in range(fw_pf.num_row_groups):
-        tbl = fw_pf.read_row_group(rg_i, columns=["text", "score"])
-        texts = tbl["text"].to_pylist()
-        scores = tbl["score"].to_pylist()
-        for text, score in zip(texts, scores, strict=True):
-            idx += 1
-            text = (text or "").strip()
-            if (score or 0.0) < 4.0 or len(text) < 500 or _MATH_FILTER.search(text[:800]):
+            input_ids = tokenizer.encode(row["text"], add_special_tokens=False)[:max_tokens]
+            if len(input_ids) < 2:
                 continue
-            ids = tokenizer.encode(text, add_special_tokens=False)[:max_tokens]
-            if len(ids) >= 128:
-                items.append({"domain": "fineweb_edu", "sample_id": f"fwe_{idx}", "input_ids": ids, "loss_start": 1})
-                fw_count += 1
-                if fw_count >= docs_per_domain:
-                    break
-        if fw_count >= docs_per_domain or idx > 20000:
-            break
-
-    # 3. Clean Python code (codeparrot-clean-valid json.gz)
-    code_file = _fetch("codeparrot/codeparrot-clean-valid")
-    code_count = 0
-    with gzip.open(code_file, "rt", encoding="utf-8", errors="replace") as f:
-        for idx, line in enumerate(f):
-            row = json.loads(line)
-            text = (row.get("content") or "").strip()
-            if len(text) < 400 or len(text) > 20000:
-                continue
-            ids = tokenizer.encode(text, add_special_tokens=False)[:max_tokens]
-            if len(ids) >= 128:
-                items.append({"domain": "code", "sample_id": f"code_{idx}", "input_ids": ids, "loss_start": 1})
-                code_count += 1
-                if code_count >= docs_per_domain:
-                    break
-            if idx > 10000:
-                break
-
-    # 4. Non-math general chat (UltraChat test_sft, assistant tokens only)
-    chat_file = _fetch("HuggingFaceH4/ultrachat_200k")
-    chat_msgs = pq.read_table(chat_file, columns=["messages"])["messages"].to_pylist()
-    chat_count = 0
-    for idx, msgs in enumerate(chat_msgs):
-        if not msgs or len(msgs) < 2 or msgs[0].get("role") != "user" or msgs[1].get("role") != "assistant":
-            continue
-        user_txt = (msgs[0].get("content") or "").strip()
-        asst_txt = (msgs[1].get("content") or "").strip()
-        if len(asst_txt) < 150 or _MATH_FILTER.search(user_txt) or _MATH_FILTER.search(asst_txt[:400]):
-            continue
-        try:
-            prompt_ids = tokenizer.apply_chat_template(
-                [{"role": "user", "content": user_txt}],
-                add_generation_prompt=True,
-                enable_thinking=False,
-                tokenize=True,
-            )
-        except TypeError:
-            prompt_ids = tokenizer.apply_chat_template(
-                [{"role": "user", "content": user_txt}],
-                add_generation_prompt=True,
-                tokenize=True,
-            )
-        prompt_ids = (
-            prompt_ids["input_ids"] if isinstance(prompt_ids, dict) or hasattr(prompt_ids, "keys") else list(prompt_ids)
-        )
-        asst_ids = tokenizer.encode(asst_txt, add_special_tokens=False)
-        if len(prompt_ids) >= max_tokens - 64 or len(asst_ids) < 64:
-            continue
-        full_ids = (list(prompt_ids) + asst_ids)[:max_tokens]
+            loss_start = 1
         items.append(
             {
-                "domain": "chat_nonmath",
-                "sample_id": f"chat_{idx}",
-                "input_ids": full_ids,
-                "loss_start": len(prompt_ids),
+                "domain": domain,
+                "sample_id": row["sample_id"],
+                "input_ids": input_ids,
+                "loss_start": loss_start,
             }
         )
-        chat_count += 1
-        if chat_count >= docs_per_domain:
-            break
-
-    # 5. Broad general English web prose (AllenAI C4 validation)
-    c4_file = _fetch("allenai/c4")
-    c4_count = 0
-    with gzip.open(c4_file, "rt", encoding="utf-8", errors="replace") as f:
-        for idx, line in enumerate(f):
-            row = json.loads(line)
-            text = (row.get("text") or "").strip()
-            if len(text) < 500 or _MATH_FILTER.search(text[:800]):
-                continue
-            ids = tokenizer.encode(text, add_special_tokens=False)[:max_tokens]
-            if len(ids) >= 128:
-                items.append({"domain": "c4_web", "sample_id": f"c4_{idx}", "input_ids": ids, "loss_start": 1})
-                c4_count += 1
-                if c4_count >= docs_per_domain:
-                    break
-            if idx > 15000:
-                break
-
-    # 6. Long-form literary & narrative books (PG-19 test; take clean mid-book excerpts to skip front matter)
-    pg19_file = _fetch("emozilla/pg19-test")
-    pg19_texts = pq.read_table(pg19_file, columns=["text"])["text"].to_pylist()
-    pg19_count = 0
-    for idx, text in enumerate(pg19_texts):
-        text = (text or "").strip()
-        if len(text) < 4000:
-            continue
-        # Extract up to 2 disjoint excerpts per book if docs_per_domain exceeds book count (100 test books).
-        offsets = [len(text) // 4, len(text) // 2]
-        for off_i, off in enumerate(offsets):
-            excerpt = text[off : off + 6000].strip()
-            if len(excerpt) < 500 or _MATH_FILTER.search(excerpt[:800]):
-                continue
-            ids = tokenizer.encode(excerpt, add_special_tokens=False)[:max_tokens]
-            if len(ids) >= 128:
-                items.append(
-                    {"domain": "books_pg19", "sample_id": f"pg19_{idx}_{off_i}", "input_ids": ids, "loss_start": 1}
-                )
-                pg19_count += 1
-                if pg19_count >= docs_per_domain:
-                    break
-        if pg19_count >= docs_per_domain:
-            break
-
-    # 7. Scientific & technical papers (arXiv test, streamed by batch to avoid full-table RAM spike)
-    arxiv_file = _fetch("ccdv/arxiv-summarization")
-    arxiv_count = 0
-    idx = 0
-    for batch in pq.ParquetFile(arxiv_file).iter_batches(batch_size=256, columns=["article"]):
-        for text in batch.column("article").to_pylist():
-            idx += 1
-            text = (text or "").strip()
-            if len(text) < 600:
-                continue
-            ids = tokenizer.encode(text[:6000], add_special_tokens=False)[:max_tokens]
-            if len(ids) >= 128:
-                items.append(
-                    {"domain": "science_arxiv", "sample_id": f"arxiv_{idx}", "input_ids": ids, "loss_start": 1}
-                )
-                arxiv_count += 1
-                if arxiv_count >= docs_per_domain:
-                    break
-        if arxiv_count >= docs_per_domain:
-            break
-
-    # 8. Biomedical & clinical research articles (PubMed test, streamed by batch)
-    pubmed_file = _fetch("ccdv/pubmed-summarization")
-    pubmed_count = 0
-    idx = 0
-    for batch in pq.ParquetFile(pubmed_file).iter_batches(batch_size=256, columns=["article"]):
-        for text in batch.column("article").to_pylist():
-            idx += 1
-            text = (text or "").strip()
-            if len(text) < 600:
-                continue
-            ids = tokenizer.encode(text[:6000], add_special_tokens=False)[:max_tokens]
-            if len(ids) >= 128:
-                items.append(
-                    {"domain": "biomed_pubmed", "sample_id": f"pubmed_{idx}", "input_ids": ids, "loss_start": 1}
-                )
-                pubmed_count += 1
-                if pubmed_count >= docs_per_domain:
-                    break
-        if pubmed_count >= docs_per_domain:
-            break
-
-    # 9. Journalistic & world-events news prose (CNN/DailyMail test)
-    news_file = _fetch("abisee/cnn_dailymail")
-    news_texts = pq.read_table(news_file, columns=["article"])["article"].to_pylist()
-    news_count = 0
-    for idx, text in enumerate(news_texts):
-        text = (text or "").strip()
-        if len(text) < 500 or _MATH_FILTER.search(text[:800]):
-            continue
-        ids = tokenizer.encode(text[:6000], add_special_tokens=False)[:max_tokens]
-        if len(ids) >= 128:
-            items.append({"domain": "news_cnn", "sample_id": f"news_{idx}", "input_ids": ids, "loss_start": 1})
-            news_count += 1
-            if news_count >= docs_per_domain:
-                break
+        counts[domain] = counts.get(domain, 0) + 1
 
     return items
 
 
 if __name__ == "__main__":
-    for name in SOURCES:
-        print(_fetch(name))
+    print(fetch_corpus_parquet())

@@ -87,13 +87,28 @@ def _reshard_fsdp2(module: torch.nn.Module) -> None:
 
 
 def save_slow_average(slow: dict[str, torch.Tensor], local_path: str, rank: int) -> None:
-    """Write this rank's FP32 slow-average shard and synchronize all ranks before checkpoint rotation."""
+    """Atomically write every rank's FP32 slow-average shard; abort cleanly without partial overwrites."""
     os.makedirs(local_path, exist_ok=True)
     path = os.path.join(local_path, f"npo_slow_rank_{rank}.pt")
     tmp_path = f"{path}.tmp"
-    torch.save(slow, tmp_path)
+    error = None
+    try:
+        torch.save(slow, tmp_path)
+    except Exception as exc:
+        error = f"rank {rank}: {type(exc).__name__}: {exc}"
+    distributed = dist.is_available() and dist.is_initialized()
+    if distributed:
+        errors = [None] * dist.get_world_size()
+        dist.all_gather_object(errors, error)
+        failed = [err for err in errors if err is not None]
+    else:
+        failed = [error] if error is not None else []
+    if failed:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        raise RuntimeError("Failed to save NPO slow average: " + "; ".join(failed))
     os.replace(tmp_path, path)
-    if dist.is_available() and dist.is_initialized():
+    if distributed:
         dist.barrier()
 
 
