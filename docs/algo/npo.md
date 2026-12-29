@@ -146,3 +146,13 @@ METHOD=npo bash examples/npo_trainer/run_qwen3_6_35b_a3b_npo.sh
 ### Results
 
 To be added: AIME 2024–2026 score and `val-aux/general_nll_delta` of the five methods.
+
+## Citation
+
+```bibtex
+@article{zhao2026nesterov,
+  title={Nesterov Policy Optimization},
+  author={Zhao, Yuzhong and Jiang, Lingjie and Jia, Yilin and Wu, Xun and Cheng, Daixuan and Lv, Tengchao and Peng, Zhiliang and Huang, Shaohan and Dong, Li and Cui, Lei and Wei, Furu},
+  year={2026}
+}
+```
