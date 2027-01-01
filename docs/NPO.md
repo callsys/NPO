@@ -56,6 +56,8 @@ m ← β·m + (1−β)·θ          slow average, stored in FP32
 The trainer computes the anchor's log-probabilities and KL terms once per rollout batch, before the
 minibatch loop (`PPOTrainer._compute_ref_log_prob` in `verl/trainer/ppo/v1/trainer_base.py`).
 
+> **Numerical precision note (BF16):** If you run NPO with BF16 forward weights, 1 optimizer step per anchor capture, a very small learning rate (e.g., `lr ≤ 2e-6`), and high lookahead (`α = 0.90`), `‖θ − φ‖` can fall far below 1 BF16 ULP (`~1.56e-4`), causing `Var/2` to be dominated by BF16 quantization noise. See [`KNOWN_ISSUES_BF16_NOISE.md`](KNOWN_ISSUES_BF16_NOISE.md) for diagnosis, reproduction, and mitigations.
+
 ## The loss
 
 `verl/trainer/ppo/core_algos.py`, `compute_policy_loss_npo`; its docstring states the objective
